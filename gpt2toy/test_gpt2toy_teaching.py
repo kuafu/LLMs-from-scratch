@@ -208,6 +208,86 @@ class GPTToyTeachingTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             collect_same_token_example(model, tokenizer, REPEATED_CONTEXT, positions=(-1, 4))
 
+    def test_structured_json_trace_schema_and_values(self):
+        """run() 应导出结构化 gpt2toy_trace.json，包含张量信封、手算抽验与增量前缀标记。"""
+        with tempfile.TemporaryDirectory() as output_dir, contextlib.redirect_stdout(io.StringIO()):
+            payload = run(output_dir)
+            json_path = os.path.join(output_dir, "gpt2toy_trace.json")
+            self.assertTrue(os.path.isfile(json_path))
+            with open(json_path, encoding="utf-8") as stream:
+                trace_json = json.load(stream)
+
+        self.assertEqual(trace_json["schema_version"], "1.0")
+        self.assertEqual(trace_json["meta"]["seed"], SEED)
+        self.assertEqual(trace_json["meta"]["mode"], "eval")
+        self.assertEqual(trace_json["meta"]["run_summary"]["final_text"], payload["final_text"])
+        self.assertEqual(trace_json["meta"]["run_summary"]["total_params"], 308)
+
+        tok_w = trace_json["weights"]["tok_emb.weight"]
+        self.assertEqual(tok_w["shape"], [6, 4])
+        self.assertEqual(tok_w["axes"], ["vocab_id", "emb_dim"])
+        self.assertEqual(len(tok_w["values"]), 6)
+        self.assertIn("min", tok_w["stats"])
+
+        steps = trace_json["steps"]
+        self.assertEqual(len(steps), 2)
+        self.assertEqual(steps[0]["input"]["reusable_prefix_len"], 0)
+        self.assertEqual(steps[1]["input"]["reusable_prefix_len"], 4)
+        self.assertEqual(steps[1]["input"]["new_positions"], [4])
+        embed_stage = steps[0]["stages"][0]
+        self.assertEqual(embed_stage["id"], "embed")
+        self.assertIn("expression", embed_stage["worked_example"])
+        self.assertTrue(trace_json["insights"]["causal_invariance"]["all_passed"])
+        self.assertTrue(trace_json["insights"]["same_token_different_pos"]["available"])
+
+    def test_markdown_human_readable_layout_and_diff_first_step2(self):
+        """Markdown 报告应包含单 Token 导读、手算抽验、进度条、增量 Step 2 与文末权重附录。"""
+        with tempfile.TemporaryDirectory() as output_dir, contextlib.redirect_stdout(io.StringIO()):
+            run(output_dir)
+            with open(os.path.join(output_dir, "gpt2toy_dissection.md"), encoding="utf-8") as stream:
+                markdown = stream.read()
+
+        self.assertIn("## 2. 主线导读：追踪单个 Token 的一生", markdown)
+        self.assertIn("手算抽验", markdown)
+        self.assertIn("█", markdown)
+        self.assertIn("| · |", markdown)
+        self.assertIn("增量焦点（Diff-First 视图）", markdown)
+        self.assertIn("展开完整 T=5 位置矩阵（含与前步一致的前缀 t0..t3）", markdown)
+        self.assertNotIn("-0.0000", markdown)
+        self.assertNotIn("logits_equal=false，两个位置的 Logits 不同", markdown)
+
+        step2_idx = markdown.index("## 4. 自回归 Step 2")
+        comp_idx = markdown.index("## 5. 关键机制实证")
+        app_idx = markdown.index("## 附录 A：全模块初始权重矩阵速查表")
+        self.assertLess(step2_idx, comp_idx)
+        self.assertLess(comp_idx, app_idx)
+
+    def test_console_verbosity_modes(self):
+        """终端输出应支持 summary / standard / debug 三档，并拒绝非法值。"""
+        outputs = {}
+        for mode in ("summary", "standard", "debug"):
+            with tempfile.TemporaryDirectory() as output_dir:
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    payload = run(output_dir, verbosity=mode)
+                outputs[mode] = buf.getvalue()
+                self.assertIn(payload["final_text"], outputs[mode])
+                self.assertIn(payload["steps"][0]["prediction"]["next_token_str"], outputs[mode])
+
+        self.assertNotIn("[Block 0 逐行", outputs["standard"])
+        self.assertNotIn("Initialized Weights", outputs["standard"])
+        self.assertIn("KV Cache 可复用", outputs["standard"])
+
+        self.assertIn("[Block 0 逐行 01]", outputs["debug"])
+        self.assertIn("Initialized Weights", outputs["debug"])
+
+        self.assertLess(len(outputs["summary"]), len(outputs["standard"]))
+        self.assertLess(len(outputs["standard"]), len(outputs["debug"]))
+
+        with tempfile.TemporaryDirectory() as output_dir:
+            with self.assertRaises(ValueError):
+                run(output_dir, verbosity="verbose")
+
 
 if __name__ == "__main__":
     unittest.main()
