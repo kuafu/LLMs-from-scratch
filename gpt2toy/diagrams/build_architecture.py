@@ -1,7 +1,6 @@
 """Rebuild the GPT2Toy architecture diagram from the current toy model."""
 from pathlib import Path
 from html import escape
-import re
 import sys
 import xml.etree.ElementTree as ET
 
@@ -70,7 +69,8 @@ generation_input_lengths = [min(len(start_ids) + step, context_length) for step 
 final_sequence_length = len(generated_ids)
 
 W, H = 1860, 1510
-C = dict(bg='#ffffff', panel='#ffffff', text='#0f172a', muted='#475569',
+C = dict(bg='#ffffff', panel='#ffffff', section_bg='#f8fafc', section_border='#cbd5e1',
+         text='#0f172a', muted='#475569',
          cyan='#0369a1', green='#15803d', purple='#6d28d9', amber='#b45309', rose='#be123c', gray='#64748b')
 lines = []
 def put(s):
@@ -97,7 +97,7 @@ def box(x,y,w,h,title,details=(),color='cyan',tip='',title_size=20):
     put('</g>')
 def section(x,y,w,h,num,title,sub,color):
     """绘制总览、解码器块或注意力细节区域的分区标题和容器。"""
-    rect(x,y,w,h,'#cbd5e1',fill='#f8fafc')
+    rect(x,y,w,h,C['section_border'],fill=C['section_bg'])
     text(x+22,y+34,num,17,color,700)
     text(x+58,y+34,title,23,'text',600)
     text(x+22,y+64,sub,16,'muted')
@@ -120,7 +120,7 @@ chips=[('词表大小 V',str(vocab_size)),('上下文长度 C',str(context_lengt
        ('解码器层数 L',str(num_layers)),('可学习参数',str(param_count))]
 for i,(a,b) in enumerate(chips):
     x=40+i*300
-    rect(x,122,280,59,'#cbd5e1',fill='#f8fafc')
+    rect(x,122,280,59,C['section_border'],fill=C['section_bg'])
     text(x+16,158,a,17,'muted')
     text(x+260,159,b,24,'cyan',600,'end')
 text(40,200,
@@ -189,7 +189,7 @@ box(1280,550,500,100,'③ 缩放点积注意力得分',[f'QKᵀ / √d_head → 
 box(1280,690,500,90,'④ 注意力权重归一化 (Softmax)',[f'沿 key 维度归一化 → A: [B,{num_heads},T,T]',f'注意力随机失活 (Attention Dropout, p={first_block.att.dropout.p:g})'],'purple')
 box(1280,820,500,70,'⑤ 值向量加权聚合 (Weighted Sum)',[f'A @ V: [B,{num_heads},T,T] @ [B,{num_heads},T,{head_dim}] → [B,{num_heads},T,{head_dim}]'],'purple')
 box(1280,930,500,100,'⑥ 多头拼接与输出投影',[f'Concat Heads → 拼接结果 [B,T,{emb_dim}]',f'out_proj: Linear({emb_dim} → {emb_dim})，'+('含偏置' if output_bias else '无偏置')+f' → [B,T,{emb_dim}]'],'purple')
-rect(1280,1060,500,260,'#cbd5e1',fill='#ffffff')
+rect(1280,1060,500,260,C['section_border'],fill=C['panel'])
 text(1298,1093,f'可学习参数分布 · {param_count}',20,'text',600)
 rows=[(f'词元嵌入 {token_embedding_params} + 位置嵌入 {position_embedding_params}',str(token_embedding_params+position_embedding_params)),
       (f'自注意力 ({num_layers} 层)',str(attention_params)),
@@ -213,26 +213,83 @@ svg='\n'.join(lines)
 ET.fromstring(svg)
 (OUT/'gpt2toy-architecture.svg').write_text(svg,encoding='utf-8')
 
-# Preserve the architecture-diagram skill's export implementation and pinned CDN scripts.
-template=Path('C:/Users/qiuxueliang/.agents/skills/architecture-diagram/resources/template.html').read_text(encoding='utf-8')
-cdn='\n'.join(re.findall(r'<script src=.*?</script>',template)).replace('<script src=', '<script defer src=')
-export_script=template[template.rfind('  <script>'):template.rfind('</body>')]
-export_script=export_script.replace("'diagram.png'","'gpt2toy-architecture.png'").replace("'diagram.pdf'","'gpt2toy-architecture.pdf'").replace("'#020617'","'#ffffff'")
-html='''<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GPT2Toy · 整体架构</title>'''+cdn+'''
+CDN = """<script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" integrity="sha384-ZZ1pncU3bQe8y31yfZdMFdSpttDoPmOZg2wguVK9almUodir1PghgT0eY7Mrty8H" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" integrity="sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/" crossorigin="anonymous"></script>"""
+
+EXPORT_SCRIPT = """  <script>
+    async function copyAsImage(btn) {
+      const orig = btn.textContent;
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#ffffff', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        btn.textContent = '✓ Copied!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPNG(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#ffffff', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const link = document.createElement('a');
+        link.download = 'gpt2toy-architecture.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        btn.textContent = '✓ Done!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+
+    async function downloadPDF(btn) {
+      const orig = btn.textContent;
+      btn.textContent = '⏳ ...';
+      try {
+        const el = document.getElementById('report-container');
+        const r = el.getBoundingClientRect();
+        const pad = 32;
+        const canvas = await html2canvas(document.body, { backgroundColor: '#ffffff', scale: 2, useCORS: true, ignoreElements: (e) => e.classList && e.classList.contains('toolbar'), x: r.left + window.scrollX - pad, y: r.top + window.scrollY - pad, width: r.width + pad * 2, height: r.height + pad * 2 });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const orientation = canvas.width > canvas.height ? 'landscape' : 'portrait';
+        const pdf = new jsPDF({ orientation, unit: 'px', format: [canvas.width, canvas.height], hotfixes: ['px_scaling'] });
+        pdf.addImage(imgData, 'PNG', 0, 0, canvas.width, canvas.height);
+        pdf.save('gpt2toy-architecture.pdf');
+        btn.textContent = '✓ Done!';
+      } catch (e) {
+        btn.textContent = '✗ Failed';
+      }
+      setTimeout(() => btn.textContent = orig, 2000);
+    }
+  </script>"""
+
+html = """<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT2Toy · 整体架构</title>""" + CDN + """
 <style>
 *{box-sizing:border-box}body{margin:0;background:#ffffff;color:#0f172a;font:15px "Segoe UI","Microsoft YaHei",sans-serif;padding:12mm}.container{max-width:297mm;margin:auto}header{display:flex;align-items:center;gap:18px;margin:0 0 16px}h1{font-size:24px;margin:0;color:#0f172a}a{color:#0369a1}.toolbar{display:flex;gap:8px;margin-left:auto;align-items:center}.toolbar-actions{display:none;gap:8px}.toolbar.expanded .toolbar-actions{display:flex}button{background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:6px;padding:7px 12px;cursor:pointer}button:hover{border-color:#0369a1;color:#0369a1}.toolbar-toggle{font-size:20px}.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}.hint{color:#475569;font-size:13.5px}.viewport{overflow:auto;border:1px solid #cbd5e1;border-radius:10px;background:#ffffff}svg{display:block;width:100%;height:auto;min-width:0}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}.card{background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;padding:16px;line-height:1.7}.card h2{font-size:17px;margin:0 0 8px;color:#15803d}.card p{margin:0;color:#334155}.sources{line-height:1.8;color:#475569;margin-top:16px}code{background:#f1f5f9;color:#0f172a;padding:1px 4px;border-radius:4px} @media(max-width:900px){body{padding:16px}.cards{grid-template-columns:1fr}header{flex-wrap:wrap}}@page{size:A4 landscape;margin:10mm}@media print{*{ -webkit-print-color-adjust:exact;print-color-adjust:exact}.toolbar,.controls{display:none!important}body{background:#ffffff!important;padding:0;font-size:9pt}.container{max-width:none;width:100%}.viewport{overflow:visible;break-inside:avoid}.viewport svg{width:100%!important;min-width:0!important;max-height:152mm;height:auto!important}.cards{gap:8px;margin-top:8px;break-inside:avoid}.card{padding:8px 10px;line-height:1.45;font-size:8.5pt;break-inside:avoid}.card h2{font-size:10pt;margin-bottom:4px}.sources{margin-top:6px;font-size:8pt;line-height:1.4}}
 </style></head><body><div class="container" id="report-container"><header><h1>GPT2Toy 架构阅读器</h1><span class="hint">从总览到计算细节；悬停节点查看说明</span><div class="toolbar"><div class="toolbar-actions"><button onclick="copyAsImage(this)">复制图片</button><button onclick="downloadPNG(this)">PNG</button><button onclick="downloadPDF(this)">PDF</button></div><button class="toolbar-toggle" onclick="this.parentElement.classList.toggle('expanded')" aria-label="导出选项">⋯</button></div></header>
 <div class="controls"><button onclick="zoom('100%')">适应宽度</button><button onclick="zoom('1860px')">原始尺寸</button><button onclick="zoom('2400px')">放大细节</button><button onclick="window.print()">打印 A4</button><span class="hint">静态图可离线阅读；工具栏导出需加载 CDN。亦可直接打开下方现成 PNG / SVG。</span></div>
-<div class="viewport">'''+svg+'''</div><div class="cards">
+<div class="viewport">""" + svg + """</div><div class="cards">
 <article class="card"><h2>自注意力与前馈网络</h2><p>因果自注意力（Causal Self-Attention）在当前位置及历史位置之间聚合信息；逐位置前馈网络（Position-wise FFN / MLP）独立变换每个位置的特征。两者共享同一条 __EMB_DIM__ 维残差流。</p></article>
 <article class="card"><h2>前置层归一化与残差连接</h2><p>Pre-LN 把层归一化放在注意力或前馈子层之前；恒等旁路保留子层输入，再与子层输出相加。LayerNorm 沿特征维计算统计量，学习缩放 γ 与平移 β；最终层归一化位于全部解码器块之后。</p></article>
 <article class="card"><h2>语言模型头与自回归生成</h2><p>语言模型头（LM Head）把隐藏状态投影为每个位置的词表得分（logits）。生成时只取最后位置，用贪婪解码选出下一词元，追加后再次前向。本例生成 IDs <code>__GENERATED_IDS__</code>（<code>__GENERATED_TEXT__</code>）；产生 end-of-text token 不会停止循环。本例未实现 KV Cache，每步重新计算上下文。</p></article>
 </div><div class="sources">文件：<a href="gpt2toy-architecture.png">高清 PNG</a> · <a href="gpt2toy-architecture.svg">SVG 矢量图</a><br>源码：<a href="../gpt2toy.py">gpt2toy.py</a>。参数数量、维度与示例输出由 run_gpt2toy.py 常量和 CPU 初始化模型计算生成。</div>
-</div><script>function zoom(w){document.querySelector('.viewport svg').style.width=w}</script>'''+export_script+'</body></html>'
-html=(html.replace('__EMB_DIM__',str(emb_dim))
-          .replace('__GENERATED_IDS__',escape(str(generated_ids)))
-          .replace('__GENERATED_TEXT__',escape(generated_text)))
-(OUT/'gpt2toy-architecture.html').write_text(html,encoding='utf-8')
-cairosvg.svg2png(bytestring=svg.encode('utf-8'), write_to=str(OUT/'gpt2toy-architecture.png'))
+</div><script>function zoom(w){document.querySelector('.viewport svg').style.width=w}</script>""" + EXPORT_SCRIPT + """
+</body></html>"""
+html = (html.replace('__EMB_DIM__', str(emb_dim))
+          .replace('__GENERATED_IDS__', escape(str(generated_ids)))
+          .replace('__GENERATED_TEXT__', escape(generated_text)))
+(OUT / 'gpt2toy-architecture.html').write_text(html, encoding='utf-8')
+cairosvg.svg2png(bytestring=svg.encode('utf-8'), write_to=str(OUT / 'gpt2toy-architecture.png'))
 print('Generated SVG + HTML + PNG; XML valid.')
