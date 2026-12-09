@@ -6,33 +6,35 @@
 <title>GPT-2 Toy 全链路交互式观战面板 (Interactive Dissection Inspector)</title>
 <style>
   :root {
-    --bg: #0f172a;
-    --panel: #1e293b;
-    --panel-alt: #263349;
-    --border: #334155;
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --accent: #38bdf8;
-    --accent-soft: rgba(56, 189, 248, 0.15);
-    --green: #4ade80;
-    --green-soft: rgba(74, 222, 128, 0.16);
-    --amber: #fbbf24;
-    --amber-soft: rgba(251, 191, 36, 0.16);
-    --purple: #c084fc;
-    --purple-soft: rgba(192, 132, 252, 0.16);
-    --rose: #fb7185;
+    --bg: #ffffff;
+    --panel: #ffffff;
+    --panel-alt: #f8fafc;
+    --border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #0369a1;
+    --accent-soft: #e0f2fe;
+    --green: #15803d;
+    --green-soft: #dcfce7;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --purple: #7e22ce;
+    --purple-soft: #f3e8ff;
+    --rose: #be123c;
     --mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    background: var(--bg);
+    background: #ffffff;
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
     line-height: 1.55;
-    padding: 20px 28px 60px;
+    max-width: 210mm;
+    margin: 0 auto;
+    padding: 12mm 10mm 20mm;
   }
   .header {
-    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    background: #ffffff;
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 22px 26px;
@@ -42,12 +44,12 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 16px;
-    box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+    box-shadow: none;
   }
   .header h1 {
     font-size: 22px;
     font-weight: 700;
-    color: #fff;
+    color: var(--text);
     display: flex;
     align-items: center;
     gap: 10px;
@@ -71,9 +73,9 @@
     border: 1px solid var(--border);
     color: var(--accent);
   }
-  .badge.green { color: var(--green); border-color: rgba(74,222,128,0.4); background: var(--green-soft); }
-  .badge.amber { color: var(--amber); border-color: rgba(251,191,36,0.4); background: var(--amber-soft); }
-  .badge.purple { color: var(--purple); border-color: rgba(192,132,252,0.4); background: var(--purple-soft); }
+  .badge.green { color: var(--green); border-color: #86efac; background: var(--green-soft); }
+  .badge.amber { color: var(--amber); border-color: #fcd34d; background: var(--amber-soft); }
+  .badge.purple { color: var(--purple); border-color: #d8b4fe; background: var(--purple-soft); }
 
   .toolbar {
     display: flex;
@@ -82,7 +84,7 @@
     flex-wrap: wrap;
     gap: 12px;
     margin-bottom: 20px;
-    background: var(--panel);
+    background: rgba(255, 255, 255, 0.96);
     padding: 10px 14px;
     border-radius: 12px;
     border: 1px solid var(--border);
@@ -90,7 +92,7 @@
     top: 10px;
     z-index: 100;
     backdrop-filter: blur(10px);
-    box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
   }
   .tabs {
     display: flex;
@@ -110,12 +112,12 @@
   }
   .tab-btn:hover {
     color: var(--text);
-    background: rgba(255,255,255,0.05);
+    background: #f1f5f9;
   }
   .tab-btn.active {
     background: var(--accent-soft);
     color: var(--accent);
-    border-color: rgba(56, 189, 248, 0.45);
+    border-color: #7dd3fc;
   }
   .actions {
     display: flex;
@@ -133,8 +135,8 @@
   .act-btn:hover { border-color: var(--accent); color: var(--accent); }
 
   .flow-banner {
-    background: rgba(56, 189, 248, 0.07);
-    border: 1px solid rgba(56, 189, 248, 0.25);
+    background: #f8fafc;
+    border: 1px solid #bae6fd;
     border-radius: 10px;
     padding: 14px 18px;
     margin-bottom: 18px;
@@ -168,7 +170,7 @@
   }
   .stage-header {
     padding: 13px 18px;
-    background: rgba(255,255,255,0.025);
+    background: #f8fafc;
     border-bottom: 1px solid var(--border);
     display: flex;
     justify-content: space-between;
@@ -176,13 +178,19 @@
     cursor: pointer;
     user-select: none;
   }
-  .stage-header:hover { background: rgba(255,255,255,0.05); }
+  .stage-header:hover { background: #f1f5f9; }
   .stage-title {
     font-weight: 700;
     font-size: 15px;
     display: flex;
     align-items: center;
     gap: 10px;
+    flex-wrap: wrap;
+  }
+  .stage-toggle-hint {
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
   }
   .stage-body {
     padding: 18px;
@@ -191,29 +199,30 @@
   .stage-card.collapsed .stage-header { border-bottom: none; }
 
   .formula-box {
-    background: #0b1120;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
     border-left: 3px solid var(--accent);
     padding: 10px 14px;
     border-radius: 6px;
     font-family: var(--mono);
     font-size: 12.5px;
-    color: #cbd5e1;
+    color: #1e293b;
     margin-bottom: 14px;
   }
 
   .grid-2 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 16px;
   }
   .grid-4 {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 14px;
   }
 
   .sub-box {
-    background: #131c2e;
+    background: #ffffff;
     border: 1px solid var(--border);
     border-radius: 9px;
     padding: 13px;
@@ -225,35 +234,41 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
   }
 
   table.mat-table {
     width: 100%;
     border-collapse: collapse;
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: 12px;
   }
   table.mat-table th, table.mat-table td {
-    border: 1px solid #283548;
-    padding: 6px 9px;
+    border: 1px solid #cbd5e1;
+    padding: 5px 7px;
     text-align: right;
   }
   table.mat-table th {
-    background: #1a2639;
-    color: var(--muted);
+    background: #f1f5f9;
+    color: #334155;
     font-weight: 600;
     text-align: center;
   }
   table.mat-table td.row-lbl {
     text-align: left;
-    background: #172133;
-    color: #e2e8f0;
+    background: #f8fafc;
+    color: #0f172a;
     font-weight: 600;
     white-space: nowrap;
   }
   table.mat-table td.masked-cell {
     color: #64748b;
-    background: rgba(15, 23, 42, 0.7);
+    background: #f1f5f9;
     font-style: italic;
   }
   td[data-tip] {
@@ -267,7 +282,7 @@
 
   .prob-bar-wrap {
     width: 140px;
-    background: #0f172a;
+    background: #e2e8f0;
     height: 16px;
     border-radius: 4px;
     overflow: hidden;
@@ -276,30 +291,86 @@
   }
   .prob-bar {
     height: 100%;
-    background: linear-gradient(90deg, #38bdf8, #818cf8);
+    background: linear-gradient(90deg, #0284c7, #4f46e5);
   }
   .prob-bar.best {
-    background: linear-gradient(90deg, #22c55e, #4ade80);
+    background: linear-gradient(90deg, #16a34a, #22c55e);
   }
   .selected-row td {
-    background: rgba(74, 222, 128, 0.12) !important;
+    background: #dcfce7 !important;
   }
 
   #tooltip {
     position: fixed;
     pointer-events: none;
-    background: #090d16;
+    background: #ffffff;
     border: 1px solid var(--amber);
-    color: #f8fafc;
+    color: #0f172a;
     padding: 8px 12px;
     border-radius: 8px;
     font-family: var(--mono);
     font-size: 12px;
     z-index: 9999;
     display: none;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15);
     max-width: 480px;
     white-space: pre-wrap;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  @media print {
+    * {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    html, body {
+      background: #ffffff !important;
+      color: #0f172a !important;
+      max-width: none;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      font-size: 9pt;
+      line-height: 1.4;
+    }
+    .toolbar, #tooltip, .stage-toggle-hint {
+      display: none !important;
+    }
+    .stage-card.collapsed .stage-body {
+      display: block !important;
+    }
+    .header, .flow-banner, .sub-box, tr {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .stage-header, .sub-box h4 {
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+    .grid-2 {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .grid-4 {
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .table-wrap {
+      overflow: visible;
+    }
+    table.mat-table {
+      font-size: 7.5pt;
+    }
+    table.mat-table th, table.mat-table td {
+      padding: 3px 4px;
+      word-break: break-word;
+    }
+    table.mat-table td.row-lbl {
+      white-space: normal;
+    }
   }
 </style>
 </head>
@@ -323,6 +394,7 @@
   <div class="actions">
     <button class="act-btn" onclick="toggleAllStages(false)">展开全部模块</button>
     <button class="act-btn" onclick="toggleAllStages(true)">折叠全部模块</button>
+    <button class="act-btn" onclick="window.print()">打印 / 导出 A4</button>
   </div>
 </div>
 
@@ -396,15 +468,15 @@ function toggleAllStages(collapse) {
 function heatBg(val, minV=-1.0, maxV=1.0, isProb=false) {
   if (val === "-Infinity" || val === "Infinity" || typeof val !== "number") return "";
   if (isProb) {
-    const alpha = Math.max(0.04, Math.min(0.65, val * 0.75));
-    return `background: rgba(56, 189, 248, ${alpha.toFixed(3)});`;
+    const alpha = Math.max(0.04, Math.min(0.28, val * 0.35));
+    return `background: rgba(2, 132, 199, ${alpha.toFixed(3)});`;
   }
   if (val >= 0) {
     const ratio = Math.min(1, val / (maxV || 1));
-    return `background: rgba(74, 222, 128, ${(ratio * 0.35).toFixed(3)});`;
+    return `background: rgba(22, 163, 74, ${(ratio * 0.22).toFixed(3)});`;
   } else {
     const ratio = Math.min(1, Math.abs(val) / Math.abs(minV || 1));
-    return `background: rgba(251, 113, 133, ${(ratio * 0.35).toFixed(3)});`;
+    return `background: rgba(225, 29, 72, ${(ratio * 0.20).toFixed(3)});`;
   }
 }
 
@@ -462,8 +534,8 @@ function renderStepView(stepIdx) {
     embRows += `
       <tr>
         <td class="row-lbl">${escHtml(tLabels[t])}</td>
-        <td style="text-align:left;color:#cbd5e1;">tok[${tid}] = ${fmtVec(emb.tok_embeds[t])}</td>
-        <td style="text-align:left;color:#cbd5e1;">pos[${t}] = ${fmtVec(emb.pos_embeds[t])}</td>
+        <td style="text-align:left;color:var(--muted);">tok[${tid}] = ${fmtVec(emb.tok_embeds[t])}</td>
+        <td style="text-align:left;color:var(--muted);">pos[${t}] = ${fmtVec(emb.pos_embeds[t])}</td>
         ${cells}
       </tr>
     `;
@@ -476,13 +548,13 @@ function renderStepView(stepIdx) {
           <span>1️⃣ 阶段一：输入词嵌入与位置嵌入广播相加 (Input Embeddings)</span>
           <span class="badge">(1, ${T}) → tok_emb (1, ${T}, ${EMB_DIM}) + pos_emb (${T}, ${EMB_DIM}) = x (1, ${T}, ${EMB_DIM})</span>
         </div>
-        <span style="color:var(--muted);font-size:12px;">点击折叠/展开</span>
+        <span class="stage-toggle-hint">点击折叠/展开</span>
       </div>
       <div class="stage-body">
         <div class="formula-box">
           数学公式: X[t, d] = tok_emb.weight[input_ids[t], d] + pos_emb.weight[t, d]  (将鼠标悬停在右侧结果单元格上可查看逐元素相加验算)
         </div>
-        <table class="mat-table">
+        <div class="table-wrap"><table class="mat-table">
           <thead>
             <tr>
               <th>序列位置 Token</th>
@@ -492,7 +564,7 @@ function renderStepView(stepIdx) {
             </tr>
           </thead>
           <tbody>${embRows}</tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   `;
@@ -530,13 +602,13 @@ function renderStepView(stepIdx) {
           <span>2️⃣ 阶段二：Pre-LayerNorm 1 内部统计量与标准化 (norm1)</span>
           <span class="badge">x (1, ${T}, ${EMB_DIM}) → x_norm1 (1, ${T}, ${EMB_DIM})</span>
         </div>
-        <span style="color:var(--muted);font-size:12px;">点击折叠/展开</span>
+        <span class="stage-toggle-hint">点击折叠/展开</span>
       </div>
       <div class="stage-body">
         <div class="formula-box">
           数学公式: μ_t = mean(x_t),  σ²_t = var(x_t, unbiased=False),  x_norm1 = (x_t - μ_t) / √(σ²_t + 1e-5) * scale + shift
         </div>
-        <table class="mat-table">
+        <div class="table-wrap"><table class="mat-table">
           <thead>
             <tr>
               <th>Token</th>
@@ -549,7 +621,7 @@ function renderStepView(stepIdx) {
             </tr>
           </thead>
           <tbody>${ln1Rows}</tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   `;
@@ -598,10 +670,10 @@ function renderStepView(stepIdx) {
       stageBoxes += `
         <div class="sub-box">
           <h4><span>[Head ${h}] ${st.title}</span><span class="badge">${T}×${T}</span></h4>
-          <table class="mat-table">
+          <div class="table-wrap"><table class="mat-table">
             <thead><tr>${ths}</tr></thead>
             <tbody>${trs}</tbody>
-          </table>
+          </table></div>
         </div>
       `;
     });
@@ -635,7 +707,7 @@ function renderStepView(stepIdx) {
           <span>3️⃣ 阶段三：因果多头注意力机制全链路显微镜 (Multi-Head Attention)</span>
           <span class="badge">(1, ${T}, ${EMB_DIM}) → ${N_HEADS} heads × (${T}, ${HEAD_DIM}) → Attn (${T}×${T}) → Concat & out_proj (1, ${T}, ${EMB_DIM})</span>
         </div>
-        <span style="color:var(--muted);font-size:12px;">点击折叠/展开</span>
+        <span class="stage-toggle-hint">点击折叠/展开</span>
       </div>
       <div class="stage-body">
         <div class="formula-box">
@@ -643,7 +715,7 @@ function renderStepView(stepIdx) {
         </div>
         <div class="sub-box" style="margin-bottom:14px;">
           <h4><span>(3.1) 切头前完整 ${EMB_DIM} 维 Q_full 与多头空间拆分后的 Q / K / V</span><span class="badge">(1, ${T}, ${EMB_DIM}) → (1, ${N_HEADS}, ${T}, ${HEAD_DIM})</span></h4>
-          <table class="mat-table">
+          <div class="table-wrap"><table class="mat-table">
             <thead>
               <tr>
                 <th>Token</th>
@@ -654,12 +726,12 @@ function renderStepView(stepIdx) {
               </tr>
             </thead>
             <tbody>${qkvSplitRows}</tbody>
-          </table>
+          </table></div>
         </div>
         ${headsEvoHtml}
         <div class="sub-box" style="margin-top:16px;">
           <h4><span>(3.3) Value 加权求和 (attn_weights @ V)、多头左右拼接与 out_proj 线性映射</span><span class="badge">2×(${T}, 2) → (${T}, 4) → (${T}, 4)</span></h4>
-          <table class="mat-table">
+          <div class="table-wrap"><table class="mat-table">
             <thead>
               <tr>
                 <th>Token</th>
@@ -669,7 +741,7 @@ function renderStepView(stepIdx) {
               </tr>
             </thead>
             <tbody>${ctxRows}</tbody>
-          </table>
+          </table></div>
         </div>
       </div>
     </div>
@@ -695,10 +767,10 @@ function renderStepView(stepIdx) {
           <span>4️⃣ 阶段四：残差连接 1 (Shortcut 1: x_res1 = shortcut1 + att_out)</span>
           <span class="badge">(1, ${T}, ${EMB_DIM}) + (1, ${T}, ${EMB_DIM}) → (1, ${T}, ${EMB_DIM})</span>
         </div>
-        <span style="color:var(--muted);font-size:12px;">点击折叠/展开</span>
+        <span class="stage-toggle-hint">点击折叠/展开</span>
       </div>
       <div class="stage-body">
-        <table class="mat-table">
+        <div class="table-wrap"><table class="mat-table">
           <thead>
             <tr>
               <th>Token</th>
@@ -708,7 +780,7 @@ function renderStepView(stepIdx) {
             </tr>
           </thead>
           <tbody>${res1Rows}</tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   `;
@@ -735,13 +807,13 @@ function renderStepView(stepIdx) {
           <span>5️⃣ 阶段五：Pre-LN 2 (norm2) → 逐位置前馈网络 (FFN ${EMB_DIM}→${FFN_DIM}→${EMB_DIM}) → 残差连接 2</span>
           <span class="badge">(1, ${T}, ${EMB_DIM}) → (1, ${T}, ${FFN_DIM}) → (1, ${T}, ${EMB_DIM})</span>
         </div>
-        <span style="color:var(--muted);font-size:12px;">点击折叠/展开</span>
+        <span class="stage-toggle-hint">点击折叠/展开</span>
       </div>
       <div class="stage-body">
         <div class="formula-box">
           FFN(x_norm2) = Linear_${FFN_DIM}→${EMB_DIM}( GELU( Linear_${EMB_DIM}→${FFN_DIM}(x_norm2) ) )  |  x_block_out = x_res1 + ff_out
         </div>
-        <table class="mat-table">
+        <div class="table-wrap"><table class="mat-table">
           <thead>
             <tr>
               <th>Token</th>
@@ -753,7 +825,7 @@ function renderStepView(stepIdx) {
             </tr>
           </thead>
           <tbody>${ffnRows}</tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   `;
@@ -804,13 +876,13 @@ function renderStepView(stepIdx) {
           <span>6️⃣ 阶段六：最终层归一化 (final_norm)、词表投影 (out_head) 与 下一个词采样决策</span>
           <span class="badge">(1, ${T}, ${EMB_DIM}) → Logits (1, ${T}, ${CFG.vocab_size}) → Argmax: ID=${pred.next_token_id} ('${escHtml(pred.next_token_str)}')</span>
         </div>
-        <span style="color:var(--muted);font-size:12px;">点击折叠/展开</span>
+        <span class="stage-toggle-hint">点击折叠/展开</span>
       </div>
       <div class="stage-body">
         <div class="grid-2">
           <div class="sub-box">
             <h4><span>全序列每个位置的 Final LayerNorm 与 ${CFG.vocab_size} 词表 Logits (括号内为概率)</span></h4>
-            <table class="mat-table">
+            <div class="table-wrap"><table class="mat-table">
               <thead>
                 <tr>
                   <th>Token</th>
@@ -819,11 +891,11 @@ function renderStepView(stepIdx) {
                 </tr>
               </thead>
               <tbody>${logitRows}</tbody>
-            </table>
+            </table></div>
           </div>
           <div class="sub-box">
             <h4><span>末尾时间步 ${escHtml(pred.last_token_label)} 候选词概率分布与贪婪采样</span></h4>
-            <table class="mat-table">
+            <div class="table-wrap"><table class="mat-table">
               <thead>
                 <tr>
                   <th>候选 Token</th>
@@ -833,7 +905,7 @@ function renderStepView(stepIdx) {
                 </tr>
               </thead>
               <tbody>${candRows}</tbody>
-            </table>
+            </table></div>
           </div>
         </div>
       </div>
@@ -872,7 +944,7 @@ function renderCompareView() {
         "<td style=\"text-align:left;color:var(--purple);\">" + fmtVec(blockB.att.v_merged[t]) + "</td></tr>"
       ).join("");
       kvContent = "<div class=\"sub-box\"><h4><span>Step " + stepA.step_num + " 与 Step " + stepB.step_num + " 的 K / V 实测对照</span></h4>" +
-        "<table class=\"mat-table\"><thead><tr><th>相同前缀位置</th><th>Step " + stepA.step_num + " K (T=" + stepA.seq_len + ")</th><th>Step " + stepB.step_num + " K (T=" + stepB.seq_len + ")</th><th>Step " + stepA.step_num + " V</th><th>Step " + stepB.step_num + " V</th></tr></thead><tbody>" + rows + "</tbody></table></div>";
+        "<div class=\"table-wrap\"><table class=\"mat-table\"><thead><tr><th>相同前缀位置</th><th>Step " + stepA.step_num + " K (T=" + stepA.seq_len + ")</th><th>Step " + stepB.step_num + " K (T=" + stepB.seq_len + ")</th><th>Step " + stepA.step_num + " V</th><th>Step " + stepB.step_num + " V</th></tr></thead><tbody>" + rows + "</tbody></table></div></div>";
     }
   }
   const invReason = inv.reason || (inv.status === "verified" && !checksPass ? "逐张量检查缺失或未通过 tolerance，不能标记为已验证。" : "没有符合条件的比较资料。");
@@ -902,7 +974,7 @@ function renderCompareView() {
       ? "logits_equal=true：两个位置的 logits 相同。"
       : "logits_equal=false：两个位置的 logits 不同；argmax 是否不同以列出的实际结果为准。";
     sameContent = "<div class=\"formula-box\">比较来源：固定独立输入 <code>" + escHtml(same.input_text) + "</code> (IDs: " + escHtml(JSON.stringify(same.input_ids)) + ")；不是自回归生成步骤。相同 Token " + token + " (ID=" + same.token_id + ") 出现在位置 " + posA + " 与 " + posB + "。</div>" +
-      "<table class=\"mat-table\"><thead><tr><th>计算阶段</th><th>Pos " + posA + " (" + token + ")</th><th>Pos " + posB + " (" + token + ")</th><th>实测结果</th></tr></thead><tbody>" +
+      "<div class=\"table-wrap\"><table class=\"mat-table\"><thead><tr><th>计算阶段</th><th>Pos " + posA + " (" + token + ")</th><th>Pos " + posB + " (" + token + ")</th><th>实测结果</th></tr></thead><tbody>" +
       "<tr><td class=\"row-lbl\">词嵌入</td><td>" + fmtVec(emb.tok_embeds[posA]) + "</td><td>" + fmtVec(emb.tok_embeds[posB]) + "</td><td>token_embeddings_equal=" + same.token_embeddings_equal + "</td></tr>" +
       "<tr><td class=\"row-lbl\">位置嵌入</td><td>" + fmtVec(emb.pos_embeds[posA]) + " (Pos=" + posA + ")</td><td>" + fmtVec(emb.pos_embeds[posB]) + " (Pos=" + posB + ")</td><td>position_embeddings_equal=" + same.position_embeddings_equal + "</td></tr>" +
       "<tr><td class=\"row-lbl\">融合输入 x_emb</td><td>" + fmtVec(emb.x_emb[posA]) + "</td><td>" + fmtVec(emb.x_emb[posB]) + "</td><td>词嵌入与位置嵌入相加</td></tr>" +
@@ -910,12 +982,12 @@ function renderCompareView() {
       "<tr><td class=\"row-lbl\">首个 Block 输出</td><td>" + fmtVec(block.res2.out[posA]) + "</td><td>" + fmtVec(block.res2.out[posB]) + "</td><td>取自独立比较 trace 的首层</td></tr>" +
       "<tr><td class=\"row-lbl\">Logits (" + CFG.vocab_size + " 维)</td><td>" + fmtVec(out.logits_all[posA]) + "</td><td>" + fmtVec(out.logits_all[posB]) + "</td><td>logits_equal=" + same.logits_equal + "；" + outcome + "</td></tr>" +
       "<tr><td class=\"row-lbl\">实际 Argmax</td><td>ID=" + predA.id + " ('" + escHtml(predA.token) + "')</td><td>ID=" + predB.id + " ('" + escHtml(predB.token) + "')</td><td>按比较记录展示，未假定两个预测不同</td></tr>" +
-      "</tbody></table>";
+      "</tbody></table></div>";
   }
 
   return "<div class=\"stage-card\"><div class=\"stage-header\" onclick=\"toggleStage(this)\"><div class=\"stage-title\"><span>⚡ 跨步因果不变性与 K/V 比较</span><span class=\"badge " + (verified ? "green" : "amber") + "\">" + (verified ? "已按 tolerance 验证" : "未验证") + "</span></div></div>" +
     "<div class=\"stage-body\"><div class=\"formula-box\">" + invText + "<br/>" + kvExplanation + "</div><div class=\"grid-2\"><div class=\"sub-box\"><h4><span>逐张量最大绝对误差与检查结果</span></h4>" +
-    "<table class=\"mat-table\"><thead><tr><th>比较张量</th><th>最大绝对误差</th><th>结果</th></tr></thead><tbody>" + (checkRows || "<tr><td colspan=\"3\">没有逐张量检查资料</td></tr>") + "</tbody></table></div>" + kvContent + "</div></div></div>" +
+    "<div class=\"table-wrap\"><table class=\"mat-table\"><thead><tr><th>比较张量</th><th>最大绝对误差</th><th>结果</th></tr></thead><tbody>" + (checkRows || "<tr><td colspan=\"3\">没有逐张量检查资料</td></tr>") + "</tbody></table></div></div>" + kvContent + "</div></div></div>" +
     "<div class=\"stage-card\"><div class=\"stage-header\" onclick=\"toggleStage(this)\"><div class=\"stage-title\"><span>🔍 同一 Token 位于不同位置的深度比较</span><span class=\"badge amber\">来源为固定独立输入</span></div></div><div class=\"stage-body\">" + sameContent + "</div></div>";
 }
 
@@ -959,22 +1031,22 @@ function renderWeightsView() {
         <div class="stage-body grid-4">
           <div class="sub-box">
             <h4><span>att.W_query.weight (${bw.W_query.length}×${bw.W_query[0].length})</span><span class="badge">${matrixParams(bw.W_query) + queryBias.length} params</span></h4>
-            <table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_query)}</tr></thead><tbody>${renderMatrix(bw.W_query)}</tbody></table>
+            <div class="table-wrap"><table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_query)}</tr></thead><tbody>${renderMatrix(bw.W_query)}</tbody></table></div>
             ${queryBias.length ? `<div class="formula-box">bias: ${fmtVec(queryBias)}</div>` : ""}
           </div>
           <div class="sub-box">
             <h4><span>att.W_key.weight (${bw.W_key.length}×${bw.W_key[0].length})</span><span class="badge">${matrixParams(bw.W_key) + keyBias.length} params</span></h4>
-            <table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_key)}</tr></thead><tbody>${renderMatrix(bw.W_key)}</tbody></table>
+            <div class="table-wrap"><table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_key)}</tr></thead><tbody>${renderMatrix(bw.W_key)}</tbody></table></div>
             ${keyBias.length ? `<div class="formula-box">bias: ${fmtVec(keyBias)}</div>` : ""}
           </div>
           <div class="sub-box">
             <h4><span>att.W_value.weight (${bw.W_value.length}×${bw.W_value[0].length})</span><span class="badge">${matrixParams(bw.W_value) + valueBias.length} params</span></h4>
-            <table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_value)}</tr></thead><tbody>${renderMatrix(bw.W_value)}</tbody></table>
+            <div class="table-wrap"><table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_value)}</tr></thead><tbody>${renderMatrix(bw.W_value)}</tbody></table></div>
             ${valueBias.length ? `<div class="formula-box">bias: ${fmtVec(valueBias)}</div>` : ""}
           </div>
           <div class="sub-box">
             <h4><span>att.out_proj.weight (${bw.out_proj_weight.length}×${bw.out_proj_weight[0].length})</span><span class="badge">${matrixParams(bw.out_proj_weight) + bw.out_proj_bias.length} params</span></h4>
-            <table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.out_proj_weight)}</tr></thead><tbody>${renderMatrix(bw.out_proj_weight, false)}</tbody></table>
+            <div class="table-wrap"><table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.out_proj_weight)}</tr></thead><tbody>${renderMatrix(bw.out_proj_weight, false)}</tbody></table></div>
             <div class="formula-box">out_proj.bias: ${fmtVec(bw.out_proj_bias)}</div>
           </div>
         </div>
@@ -989,17 +1061,17 @@ function renderWeightsView() {
       <div class="stage-body grid-2">
         <div class="sub-box">
           <h4><span>tok_emb.weight (${w.tok_emb_weight.length} × ${EMB_DIM})</span><span class="badge">${tokenEmbParams} params</span></h4>
-          <table class="mat-table">
+          <div class="table-wrap"><table class="mat-table">
             <thead><tr><th>词表项</th>${Array.from({length: EMB_DIM}, (_, i) => `<th>d${i}</th>`).join("")}</tr></thead>
             <tbody>${tokRows}</tbody>
-          </table>
+          </table></div>
         </div>
         <div class="sub-box">
           <h4><span>pos_emb.weight (${w.pos_emb_weight.length} × ${EMB_DIM})</span><span class="badge">${positionEmbParams} params</span></h4>
-          <table class="mat-table">
+          <div class="table-wrap"><table class="mat-table">
             <thead><tr><th>位置 Pos</th>${Array.from({length: EMB_DIM}, (_, i) => `<th>d${i}</th>`).join("")}</tr></thead>
             <tbody>${posRows}</tbody>
-          </table>
+          </table></div>
         </div>
       </div>
     </div>
@@ -1013,10 +1085,10 @@ function renderWeightsView() {
       <div class="stage-body">
         <div class="sub-box" style="max-width:600px;">
           <h4><span>out_head.weight (${w.out_head_weight.length} × ${EMB_DIM}, bias=False)</span><span class="badge">${outEmbParams} params</span></h4>
-          <table class="mat-table">
+          <div class="table-wrap"><table class="mat-table">
             <thead><tr><th>预测目标 Token</th>${dimHeaders}</tr></thead>
             <tbody>${ohRows}</tbody>
-          </table>
+          </table></div>
         </div>
       </div>
     </div>
