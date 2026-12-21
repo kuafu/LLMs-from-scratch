@@ -277,12 +277,12 @@ class GPTToyTeachingTests(unittest.TestCase):
         self.assertNotIn("[Block 0 逐行", outputs["standard"])
         self.assertNotIn("Initialized Weights", outputs["standard"])
         self.assertIn("KV Cache 可复用", outputs["standard"])
-        summary, trace = outputs["standard"].split(">>> GPTModel.forward begin", 1)
+        summary, trace = outputs["standard"].split("┌── 调用〈GPTModel.forward〉", 1)
         self.assertIn("25.942%", summary)
         self.assertIn("27.497%", summary)
         self.assertIn("各模块参数量组织分布", summary)
         self.assertIn("逐词映射明细", summary)
-        self.assertIn(">>> MultiHeadAttention.forward begin", trace)
+        self.assertIn("┌── 调用〈MultiHeadAttention.forward〉", trace)
         self.assertIn("多头空间拆分", trace)
         self.assertIn("新增位置的词表 Softmax 概率分布", trace)
         self.assertIn("20.714%", trace)
@@ -290,7 +290,23 @@ class GPTToyTeachingTests(unittest.TestCase):
         self.assertIn("15/15 项，最大绝对差值 0.000", outputs["standard"])
         self.assertIn("QKᵀ → 因果遮罩 → 缩放 → Softmax", outputs["standard"])
         self.assertNotIn("完全一致，因果不变", outputs["standard"])
-        self.assertNotIn(">>> GPTModel.forward begin", outputs["summary"])
+        self.assertNotIn("调用〈", outputs["summary"])
+
+        for mode in ("standard", "debug"):
+            text = outputs[mode]
+            self.assertNotIn(">>>", text)
+            self.assertNotIn("<<<", text)
+            steps = text.split("┌── 调用〈GPTModel.forward〉")[1:]
+            self.assertEqual(len(steps), 2)
+            for step in steps:
+                forward, decision = step.split("└── 返回〈GPTModel.forward〉")
+                self.assertIn("[4. 自回归生成决策分析", decision)
+                for name, title in (("nn.Linear[升维]", "1. 升维投影"),
+                                    ("GELU", "2. 非线性激活"),
+                                    ("nn.Linear[降维]", "3. 降维投影")):
+                    body = forward.split(f"┌── 调用〈{name}.forward〉")[1].split(f"└── 返回〈{name}.forward〉")[0]
+                    self.assertIn(title, body)
+                    self.assertIn("[ID=", body)
 
         self.assertIn("[Block 0 逐行 01]", outputs["debug"])
         self.assertIn("Initialized Weights", outputs["debug"])

@@ -85,12 +85,14 @@ class GPTToyRegressionTests(unittest.TestCase):
         self.assertEqual(active, [])
         expected_markers = []
         for phase, name, depth, shape in calls:
-            arrow = ">>>" if phase == "begin" else "<<<"
+            marker = "┌── 调用" if phase == "begin" else "└── 返回"
             label = ("input_ids" if phase == "begin" else "logits") if name == "GPTModel" else ("x" if phase == "begin" else "out")
-            indent = "  " + "    " * depth
-            expected_markers.append(f"{indent}{arrow} {name}.forward {phase:<5} | {label}.shape={shape}")
+            # GPTModel 的子调用另有一层阶段标题，独立调用从根开始。
+            stage_depth = 1 if isinstance(module, GPTModel) and depth else 0
+            indent = "  " + "│   " * (depth + stage_depth)
+            expected_markers.append(f"{indent}{marker}〈{name}.forward〉 | {label}.shape={shape}")
         actual_markers = [line for line in stdout.getvalue().splitlines()
-                          if line.lstrip().startswith((">>> ", "<<< "))]
+                          if "调用〈" in line or "返回〈" in line]
         self.assertEqual(actual_markers, expected_markers)
 
     def test_forward_markers_follow_actual_nested_calls_and_trace_reuse(self):
