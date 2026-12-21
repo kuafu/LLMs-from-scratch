@@ -275,7 +275,18 @@ class GPTToyTeachingTests(unittest.TestCase):
                 self.assertIn(payload["steps"][0]["prediction"]["next_token_str"], outputs[mode])
 
         self.assertNotIn("[Block 0 逐行", outputs["standard"])
-        self.assertNotIn("Initialized Weights", outputs["standard"])
+        reference_title = "[推理参数与固定数据 (Initialized Weights)]"
+        for mode in ("standard", "debug"):
+            self.assertEqual(outputs[mode].count(reference_title), 1)
+            self.assertLess(outputs[mode].index(reference_title), outputs[mode].index("[IN: 输入准备阶段]"))
+        reference = outputs["standard"].split(reference_title)[1].split("[IN: 输入准备阶段]")[0]
+        for label in ("tok_emb.weight", "pos_emb.weight", "att.W_query.weight",
+                      "att.W_key.weight", "att.W_value.weight", "att.out_proj.bias",
+                      "Query Pos=0: [0, 1, 1, 1, 1]", "norm1.scale", "norm2.shift",
+                      "ff.layers[0].weight", "ff.layers[2].bias", "final_norm.scale",
+                      "out_head.weight", "ε=1.000e-05", "sqrt(2) ≈ 1.414"):
+            self.assertIn(label, reference)
+        self.assertNotIn(reference_title, outputs["summary"])
         self.assertIn("KV Cache 可复用", outputs["standard"])
         summary, trace = outputs["standard"].split("┌── 调用〈GPTModel.forward〉", 1)
         self.assertIn("25.942%", summary)

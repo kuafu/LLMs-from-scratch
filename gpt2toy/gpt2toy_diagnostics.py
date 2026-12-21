@@ -785,8 +785,6 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
     """从 PyTorch 模型统计参数量并打印配置；返回权重的脱图 CPU/Python 快照。"""
     _validate_verbosity(verbosity)
     vocab_sorted = sorted(tokenizer.str_to_int.items(), key=lambda x: x[1])
-    vocab_labels = [f"ID={idx} ('{word}')" for word, idx in vocab_sorted]
-    pos_labels = [f"Pos={i}" for i in range(cfg["context_length"])]
     d = cfg["emb_dim"]
     n_heads = cfg["n_heads"]
     head_dim = d // n_heads
@@ -908,91 +906,96 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
         "out_head_weight": model.out_head.weight.detach().cpu().tolist(),
     }
 
-    if not verbose:
-        return param_stats, weights_dict
-
-    if print_weights:
-        print("\n" + "-" * 78)
-        print("        GPT-2 Toy 全模块关键权重数据清单 (Initialized Weights)")
-        seed_note = f"随机种子 torch.manual_seed({seed})" if seed is not None else "从当前模型读取权重"
-        print(f"        ({seed_note}, PyTorch Linear 权重形状为 [out, in])")
-        print("-" * 78)
-
-        # 1. Embedding 权重
-        print("\n  ┌── [权重组 1: 输入嵌入层权重 (tok_emb & pos_emb)]")
-        print(f"  │   ├── tok_emb.weight | 形状: {tuple(model.tok_emb.weight.shape)} (vocab_size={cfg['vocab_size']}, emb_dim={d}):")
-        print_2d_tensor(model.tok_emb.weight, indent="  │   │     ", row_labels=vocab_labels)
-
-        print(f"  │   └── pos_emb.weight | 形状: {tuple(model.pos_emb.weight.shape)} (context_length={cfg['context_length']}, emb_dim={d}):")
-        print_2d_tensor(model.pos_emb.weight, indent="  │         ", row_labels=pos_labels)
-        print("  └── [输入嵌入层权重打印完毕]")
-
-        # 2. Transformer Blocks 权重
-        head_row_labels = [
-            f"OutDim {r} (Head {r // head_dim}, d{r % head_dim})"
-            for r in range(d)
-        ]
-        emb_row_labels = [f"OutDim {r}" for r in range(d)]
-
-        for i, block in enumerate(model.trf_blocks):
-            print(f"\n  ┌── [权重组 2.{i}: TransformerBlock {i} 内部权重]")
-
-            print(f"  │   ├── [norm1 (Pre-LayerNorm 1)]")
-            print_1d_tensor(block.norm1.scale, indent="  │   │     ", label=f"norm1.scale {tuple(block.norm1.scale.shape)}")
-            print_1d_tensor(block.norm1.shift, indent="  │   │     ", label=f"norm1.shift {tuple(block.norm1.shift.shape)}")
-
-            print(f"  │   ├── [att (MultiHeadAttention) | 计算公式: x @ W^T (+ b)]")
-            print(f"  │   │   ├── att.W_query.weight | 形状: {tuple(block.att.W_query.weight.shape)} (bias={block.att.W_query.bias is not None}):")
-            print_2d_tensor(block.att.W_query.weight, indent="  │   │   │     ", row_labels=head_row_labels)
-
-            print(f"  │   │   ├── att.W_key.weight   | 形状: {tuple(block.att.W_key.weight.shape)} (bias={block.att.W_key.bias is not None}):")
-            print_2d_tensor(block.att.W_key.weight, indent="  │   │   │     ", row_labels=head_row_labels)
-
-            print(f"  │   │   ├── att.W_value.weight | 形状: {tuple(block.att.W_value.weight.shape)} (bias={block.att.W_value.bias is not None}):")
-            print_2d_tensor(block.att.W_value.weight, indent="  │   │   │     ", row_labels=head_row_labels)
-
-            print(f"  │   │   ├── att.out_proj.weight | 形状: {tuple(block.att.out_proj.weight.shape)}:")
-            print_2d_tensor(block.att.out_proj.weight, indent="  │   │   │     ", row_labels=emb_row_labels)
-            print_1d_tensor(block.att.out_proj.bias, indent="  │   │   │     ", label=f"att.out_proj.bias {tuple(block.att.out_proj.bias.shape)}")
-
-            print(f"  │   │   └── att.mask (因果掩码 Buffer, 非训练参数) | 形状: {tuple(block.att.mask.shape)} (1 表示遮蔽为 -inf):")
-            mask_int_rows = [[int(v) for v in row] for row in block.att.mask.tolist()]
-            for r_idx, m_row in enumerate(mask_int_rows):
-                print(f"  │   │         Query Pos={r_idx}: {m_row}")
-
-            print(f"  │   ├── [norm2 (Pre-LayerNorm 2)]")
-            print_1d_tensor(block.norm2.scale, indent="  │   │     ", label=f"norm2.scale {tuple(block.norm2.scale.shape)}")
-            print_1d_tensor(block.norm2.shift, indent="  │   │     ", label=f"norm2.shift {tuple(block.norm2.shift.shape)}")
-
-            fc1 = block.ff.layers[0]
-            fc2 = block.ff.layers[2]
-            print(f"  │   └── [ff (FeedForward: Linear({d}->{4*d}) -> GELU -> Linear({4*d}->{d}))]")
-            print(f"  │       ├── ff.layers[0].weight (升维层) | 形状: {tuple(fc1.weight.shape)}:")
-            fc1_labels = [f"HidDim {r:02d}" for r in range(fc1.weight.shape[0])]
-            print_2d_tensor(fc1.weight, indent="  │       │     ", row_labels=fc1_labels)
-            print_1d_tensor(fc1.bias, indent="  │       │     ", label=f"ff.layers[0].bias {tuple(fc1.bias.shape)}")
-
-            print(f"  │       └── ff.layers[2].weight (降维层) | 形状: {tuple(fc2.weight.shape)}:")
-            print_2d_tensor(fc2.weight, indent="  │             ", row_labels=emb_row_labels)
-            print_1d_tensor(fc2.bias, indent="  │             ", label=f"ff.layers[2].bias {tuple(fc2.bias.shape)}")
-            print(f"  └── [TransformerBlock {i} 权重打印完毕]")
-
-        # 3. Final Norm & Output Head 权重
-        print("\n  ┌── [权重组 3: 输出预测层权重 (final_norm & out_head)]")
-        print(f"  │   ├── [final_norm (最终层归一化)]")
-        print_1d_tensor(model.final_norm.scale, indent="  │   │     ", label=f"final_norm.scale {tuple(model.final_norm.scale.shape)}")
-        print_1d_tensor(model.final_norm.shift, indent="  │   │     ", label=f"final_norm.shift {tuple(model.final_norm.shift.shape)}")
-
-        print(f"  │   └── out_head.weight (词表投影矩阵, 无偏置) | 形状: {tuple(model.out_head.weight.shape)}:")
-        print_2d_tensor(model.out_head.weight, indent="  │         ", row_labels=vocab_labels)
-        print("  └── [输出预测层权重打印完毕]")
-        print("-" * 78 + "\n")
-    else:
-        print(f"  [初始权重清单]: 共 {total_p} 个可学习参数已完整录制，详见 gpt2toy_dissection.md 附录 A 或 gpt2toy_trace.json")
-        print("                  (如需在终端展开全部初始化权重，请使用 --verbosity debug)")
-        print("-" * 78 + "\n")
-
+    if verbose and print_weights:
+        print_inference_reference(model, cfg, tokenizer, seed=seed)
     return param_stats, weights_dict
+
+
+def print_inference_reference(model, cfg, tokenizer, *, seed=None):
+    """集中展示推理期间固定的参数与因果遮罩。"""
+    vocab_sorted = sorted(tokenizer.str_to_int.items(), key=lambda x: x[1])
+    vocab_labels = [f"ID={idx} ('{word}')" for word, idx in vocab_sorted]
+    pos_labels = [f"Pos={i}" for i in range(cfg["context_length"])]
+    d = cfg["emb_dim"]
+    head_dim = d // cfg["n_heads"]
+
+    print("\n" + "-" * 78)
+    print("        [推理参数与固定数据 (Initialized Weights)]")
+    seed_note = f"随机种子 torch.manual_seed({seed})" if seed is not None else "从当前模型读取权重"
+    print(f"        ({seed_note}, PyTorch Linear 权重形状为 [out, in])")
+    print("-" * 78)
+    print("  本节参数在每步推理中共用。词表映射与模型配置见开头。")
+
+    # 1. Embedding 权重
+    print("\n  ┌── [权重组 1: 输入嵌入层权重 (tok_emb & pos_emb)]")
+    print(f"  │   ├── tok_emb.weight | 形状: {tuple(model.tok_emb.weight.shape)} (vocab_size={cfg['vocab_size']}, emb_dim={d}):")
+    print_2d_tensor(model.tok_emb.weight, indent="  │   │     ", row_labels=vocab_labels)
+
+    print(f"  │   └── pos_emb.weight | 形状: {tuple(model.pos_emb.weight.shape)} (context_length={cfg['context_length']}, emb_dim={d}):")
+    print_2d_tensor(model.pos_emb.weight, indent="  │         ", row_labels=pos_labels)
+    print("  └── [输入嵌入层权重打印完毕]")
+
+    # 2. Transformer Blocks 权重
+    head_row_labels = [
+        f"OutDim {r} (Head {r // head_dim}, d{r % head_dim})"
+        for r in range(d)
+    ]
+    emb_row_labels = [f"OutDim {r}" for r in range(d)]
+
+    for i, block in enumerate(model.trf_blocks):
+        print(f"\n  ┌── [权重组 2.{i}: TransformerBlock {i} 内部权重]")
+
+        print(f"  │   ├── [norm1 (Pre-LayerNorm 1)] ε={_fmt_diagnostic(block.norm1.eps)}")
+        print_1d_tensor(block.norm1.scale, indent="  │   │     ", label=f"norm1.scale {tuple(block.norm1.scale.shape)}")
+        print_1d_tensor(block.norm1.shift, indent="  │   │     ", label=f"norm1.shift {tuple(block.norm1.shift.shape)}")
+
+        print(f"  │   ├── [att (MultiHeadAttention) | 计算公式: x @ W^T (+ b)]")
+        print(f"  │   │   得分缩放除数 sqrt(d_k) = sqrt({block.att.head_dim}) ≈ {block.att.head_dim ** 0.5:.3f}")
+        for name in ("W_query", "W_key", "W_value"):
+            projection = getattr(block.att, name)
+            print(f"  │   │   ├── att.{name}.weight | 形状: {tuple(projection.weight.shape)} (bias={projection.bias is not None}):")
+            print_2d_tensor(projection.weight, indent="  │   │   │     ", row_labels=head_row_labels)
+            if projection.bias is not None:
+                print_1d_tensor(projection.bias, indent="  │   │   │     ",
+                                label=f"att.{name}.bias {tuple(projection.bias.shape)}")
+
+        print(f"  │   │   ├── att.out_proj.weight | 形状: {tuple(block.att.out_proj.weight.shape)}:")
+        print_2d_tensor(block.att.out_proj.weight, indent="  │   │   │     ", row_labels=emb_row_labels)
+        print_1d_tensor(block.att.out_proj.bias, indent="  │   │   │     ", label=f"att.out_proj.bias {tuple(block.att.out_proj.bias.shape)}")
+
+        print(f"  │   │   └── att.mask (固定因果遮罩模板) | 形状: {tuple(block.att.mask.shape)}")
+        print("  │   │         行是 Query 位置，列是 Key 位置。0 保留得分，1 将得分设为 -inf。")
+        print("  │   │         每步取模板左上角的 T×T 区域。")
+        for r_idx, row in enumerate(block.att.mask.detach().cpu().tolist()):
+            print(f"  │   │         Query Pos={r_idx}: {[int(v) for v in row]}")
+
+        print(f"  │   ├── [norm2 (Pre-LayerNorm 2)] ε={_fmt_diagnostic(block.norm2.eps)}")
+        print_1d_tensor(block.norm2.scale, indent="  │   │     ", label=f"norm2.scale {tuple(block.norm2.scale.shape)}")
+        print_1d_tensor(block.norm2.shift, indent="  │   │     ", label=f"norm2.shift {tuple(block.norm2.shift.shape)}")
+
+        fc1 = block.ff.layers[0]
+        fc2 = block.ff.layers[2]
+        print(f"  │   └── [ff (FeedForward: Linear({d}->{4*d}) -> GELU -> Linear({4*d}->{d}))]")
+        print(f"  │       ├── ff.layers[0].weight (升维层) | 形状: {tuple(fc1.weight.shape)}:")
+        fc1_labels = [f"HidDim {r:02d}" for r in range(fc1.weight.shape[0])]
+        print_2d_tensor(fc1.weight, indent="  │       │     ", row_labels=fc1_labels)
+        print_1d_tensor(fc1.bias, indent="  │       │     ", label=f"ff.layers[0].bias {tuple(fc1.bias.shape)}")
+
+        print(f"  │       └── ff.layers[2].weight (降维层) | 形状: {tuple(fc2.weight.shape)}:")
+        print_2d_tensor(fc2.weight, indent="  │             ", row_labels=emb_row_labels)
+        print_1d_tensor(fc2.bias, indent="  │             ", label=f"ff.layers[2].bias {tuple(fc2.bias.shape)}")
+        print(f"  └── [TransformerBlock {i} 权重打印完毕]")
+
+    # 3. Final Norm & Output Head 权重
+    print("\n  ┌── [权重组 3: 输出预测层权重 (final_norm & out_head)]")
+    print(f"  │   ├── [final_norm (最终层归一化)] ε={_fmt_diagnostic(model.final_norm.eps)}")
+    print_1d_tensor(model.final_norm.scale, indent="  │   │     ", label=f"final_norm.scale {tuple(model.final_norm.scale.shape)}")
+    print_1d_tensor(model.final_norm.shift, indent="  │   │     ", label=f"final_norm.shift {tuple(model.final_norm.shift.shape)}")
+
+    print(f"  │   └── out_head.weight (词表投影矩阵, 无偏置) | 形状: {tuple(model.out_head.weight.shape)}:")
+    print_2d_tensor(model.out_head.weight, indent="  │         ", row_labels=vocab_labels)
+    print("  └── [输出预测层权重打印完毕]")
+    print("-" * 78 + "\n")
 
 
 def _max_abs_diff(left, right):
