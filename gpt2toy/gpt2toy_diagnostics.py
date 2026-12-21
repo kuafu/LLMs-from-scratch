@@ -28,8 +28,8 @@ class _TeeWriter:
             stream.flush()
 
 
-def _fmt_num(val, precision=4):
-    """按统一列宽格式化数值，消除 -0.0000 负零，并为正负无穷保留可读标记。"""
+def _fmt_num(val, precision=3):
+    """按统一列宽格式化数值，消除 -0.000 负零，并为正负无穷保留可读标记。"""
     if math.isinf(val):
         return f"{'-inf' if val < 0 else 'inf':>{precision + 3}}"
     s = f"{val:.{precision}f}"
@@ -37,6 +37,11 @@ def _fmt_num(val, precision=4):
     if s == neg_zero:
         s = "0" if precision == 0 else "0." + "0" * precision
     return f"{s:>{precision + 3}}"
+
+
+def _fmt_diagnostic(value):
+    """小量保留数量级，尾数仍保留三位小数。"""
+    return f"{value:.3e}" if 0 < abs(value) < 0.001 else _fmt_num(value).strip()
 
 
 VALID_VERBOSITIES = ("summary", "standard", "debug")
@@ -59,13 +64,13 @@ def _prob_bar(prob, width=10):
     return "█" * full + ("▌" if half else "") + "░" * empty
 
 
-def format_1d(vec, precision=4):
+def format_1d(vec, precision=3):
     """将一维张量或数值序列转成对齐字符串；张量只 detach 后搬到 CPU 展示。"""
     vals = vec.detach().cpu().tolist() if isinstance(vec, torch.Tensor) else list(vec)
     return "[" + ", ".join(_fmt_num(v, precision) for v in vals) + "]"
 
 
-def print_1d_tensor(vec, indent="", label="", chunk_size=8, precision=4):
+def print_1d_tensor(vec, indent="", label="", chunk_size=8, precision=3):
     """打印一维向量；长向量按 chunk_size 分段，张量值仅用于展示。"""
     vals = vec.detach().cpu().tolist() if isinstance(vec, torch.Tensor) else list(vec)
     n = len(vals)
@@ -81,7 +86,7 @@ def print_1d_tensor(vec, indent="", label="", chunk_size=8, precision=4):
             print(f"{indent}  [{start:02d}..{end - 1:02d}]: [{chunk_str}]")
 
 
-def print_2d_tensor(mat, indent="", row_labels=None, chunk_cols=8, precision=4, row_indices=None):
+def print_2d_tensor(mat, indent="", row_labels=None, chunk_cols=8, precision=3, row_indices=None):
     """打印二维矩阵，可标注行名、限定行索引并将宽行按列分块；不改动输入张量。"""
     rows = mat.detach().cpu().tolist() if isinstance(mat, torch.Tensor) else mat
     num_rows = len(rows)
@@ -195,7 +200,7 @@ def _inspect_attention(
 
     if verbose:
         print(f"  │   │   │   ├── 3. 注意力得分矩阵四步演化 (Raw Dot -> Scaled -> Causal Masked -> Softmax Weights):")
-        print(f"  │   │   │   │      矩阵形状: (B={b}, Heads={module.num_heads}, T={num_tokens}, T={num_tokens}), 缩放因子 sqrt(d_k) = sqrt({module.head_dim}) ≈ {scale_factor:.4f}")
+        print(f"  │   │   │   │      矩阵形状: (B={b}, Heads={module.num_heads}, T={num_tokens}, T={num_tokens}), 缩放因子 sqrt(d_k) = sqrt({module.head_dim}) ≈ {scale_factor:.3f}")
         if show_data:
             if verbosity != "debug":
                 print("  │   │   │   │      [注: 标准模式直接展示最终 Softmax 注意力权重；Raw/Scaled/Masked 中间矩阵见 debug 模式、MD 折叠区或 JSON]")
@@ -203,7 +208,7 @@ def _inspect_attention(
                 if verbosity == "debug":
                     print(f"  │   │   │   │      [Head {h}] (3a) 原始点积得分 raw_scores = Q_{h} @ K_{h}^T:")
                     print_2d_tensor(raw_scores[0, h], indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
-                    print(f"  │   │   │   │      [Head {h}] (3b) 缩放得分 unmasked_scaled = raw_scores / {scale_factor:.4f}:")
+                    print(f"  │   │   │   │      [Head {h}] (3b) 缩放得分 unmasked_scaled = raw_scores / {scale_factor:.3f}:")
                     print_2d_tensor(unmasked_scaled_scores[0, h], indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
                     print(f"  │   │   │   │      [Head {h}] (3c) 因果掩码后得分 scaled_scores (上三角 j>i 置为 -inf 阻断未来信息):")
                     print_2d_tensor(scaled_scores[0, h], indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
@@ -269,7 +274,7 @@ def _inspect_layer_norm(*, x, mean, var, std, norm_x, out, eps, verbose, show_da
     if verbose:
         t_labels = token_labels or [f"t{i}" for i in range(num_tokens)]
         max_lbl = max((len(t_labels[i]) for i in row_indices), default=0)
-        print(f"{indent}├── [{ln_name}] 逐位置归一化: (x - μ) / sqrt(σ² + {eps}) * scale + shift | 形状保持 {tuple(out.shape)}")
+        print(f"{indent}├── [{ln_name}] 逐位置归一化: (x - μ) / sqrt(σ² + {_fmt_diagnostic(eps)}) * scale + shift | 形状保持 {tuple(out.shape)}")
         if show_data:
             _prefix_reuse_note(active_skip, prev_step_num, f"{indent}│     ")
             for t_idx in row_indices:
@@ -477,7 +482,7 @@ def _finish_generation(tokenizer, step, logits_last, next_token_ids, generated_i
         is_best = "  <-- [最高概率 / Argmax 选中]" if tid == next_token_id else ""
         word_disp = f"'{token_word}'".ljust(15)
         if verbose:
-            print(f"  │   │   * ID={tid} {word_disp}: {prob_percent:6.2f}% [{bar}] [Logit: {_fmt_num(logit_val)}]{is_best}")
+            print(f"  │   │   * ID={tid} {word_disp}: {prob_percent:7.3f}% [{bar}] [Logit: {_fmt_num(logit_val)}]{is_best}")
         candidates.append({
             "id": tid,
             "token": token_word,
@@ -619,25 +624,28 @@ class TeachingTrace:
             print(f"  │   ┌── [TransformerBlock {self._block_idx}] 输入张量: (B={x.shape[0]}, T={x.shape[1]}, emb_dim={x.shape[2]})")
 
     def _on_block_line(self, step, code, inputs, output_name, out, note=""):
-        """仅在 debug 模式下逐行展示 Block 的真实操作数和 8 位小数结果。"""
+        """仅在 debug 模式下逐行展示 Block 的真实操作数和 3 位小数结果。"""
         if not (self.verbose and self.verbosity == "debug"):
             return
         indent = "  " + "    " * len(self._forward_stack)
         print(f"{indent}[Block {self._block_idx} 逐行 {step:02d}] {code}")
+        if note.startswith("Dropout: training="):
+            label, _, rate = note.rpartition("p=")
+            note = f"{label}p={_fmt_diagnostic(float(rate))}"
         if note:
             print(f"{indent}  {note}")
         if not self._print_tensors:
             return
         for phase, tensors in (("执行前", inputs), ("执行后", {output_name: out})):
             for name, tensor in tensors.items():
-                print(f"{indent}  {phase} {name}.shape={tuple(tensor.shape)} (小数点后 8 位):")
+                print(f"{indent}  {phase} {name}.shape={tuple(tensor.shape)} (小数点后 3 位):")
                 for batch_idx in range(tensor.shape[0]):
                     labels = [
                         f"b{batch_idx}/" + (self._labels[t] if batch_idx == 0 else f"t{t}")
                         for t in range(tensor.shape[1])
                     ]
                     print_2d_tensor(tensor[batch_idx], indent=indent + "    ",
-                                    row_labels=labels, precision=8)
+                                    row_labels=labels)
 
     def _on_layer_norm_start(self, x):
         """进入 LayerNorm.forward，按其实际父调用确定缩进。"""
@@ -839,7 +847,7 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
     print(f"   * 前馈隐藏维 (4 * emb_dim)    : {4 * d}")
     print(f"   * Transformer 层数 (n_layers): {cfg['n_layers']}")
     print(f"   * QKV 偏置 (qkv_bias)        : {cfg['qkv_bias']}")
-    print(f"   * Dropout 率 (drop_rate)     : {cfg['drop_rate']}")
+    print(f"   * Dropout 率 (drop_rate)     : {_fmt_diagnostic(cfg['drop_rate'])}")
     print("-" * 78)
 
     vocab_items = [f"'{w}': {idx}" for w, idx in vocab_sorted]
@@ -1126,10 +1134,10 @@ def analyze_and_print_cross_step_insights(steps_records, same_token_example=None
     else:
         print(f"  对比 Step {invariance['step_a']} (T={invariance['seq_len_a']}) 与 "
               f"Step {invariance['step_b']} (T={invariance['seq_len_b']}) 的前 "
-              f"{invariance['prefix_len']} 个位置，容差 = {tolerance:g}:")
+              f"{invariance['prefix_len']} 个位置，容差 = {_fmt_diagnostic(tolerance)}:")
         for check in checks:
             verdict = "通过 ✓" if check["passed"] else "未通过"
-            print(f"   * {check['name']} : max|差值| = {check['max_diff']:.8g} ({verdict})")
+            print(f"   * {check['name']} : max|差值| = {_fmt_diagnostic(check['max_diff'])} ({verdict})")
         print(f"  [实测结论]: {invariance['reason']}。")
         if invariance["status"] == "verified":
             print("  在 eval、相同输入前缀与相同位置编号下，因果掩码允许复用历史 K/V。")

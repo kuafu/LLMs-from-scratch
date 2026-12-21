@@ -171,7 +171,7 @@ if __name__ == "__main__":
         "--verbosity",
         choices=["summary", "standard", "debug"],
         default="standard",
-        help="终端与 gpt2toy.txt 日志详略级别：summary（摘要）、standard（默认精简流）、debug（含逐行8位小数快照与全量权重）",
+        help="终端与 gpt2toy.txt 日志详略级别：summary（摘要）、standard（默认精简流）、debug（含逐行三位小数快照与全量权重）",
     )
     parser.add_argument("--output-dir", default=None, help="输出目录（默认为脚本所在目录）")
     args = parser.parse_args()
