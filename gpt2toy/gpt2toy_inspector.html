@@ -65,6 +65,7 @@ header p { font-size: .92rem; margin-top: .15rem; }
 .chips button.is-new { border-bottom: 2px solid var(--green); }
 .route { gap: .65rem; }
 .route a { font-weight: 600; }
+.route a[aria-current] { color: var(--ink); box-shadow: 0 2px var(--blue); }
 main { min-width: 0; }
 .intro, .stage, .panel {
   background: white;
@@ -87,6 +88,7 @@ main { min-width: 0; }
 .stage.residual > summary { color: #a43949; }
 .stage:target, .unit:target, .located { outline: 2px solid #68b1d7; outline-offset: 2px; }
 .inside { padding: .8rem 1.1rem; }
+.block-title { margin: 1.1rem .15rem 0; color: var(--green); }
 .unit { padding: .75rem 0; }
 .unit + .unit { border-top: 1px solid var(--border); margin-top: .5rem; }
 .inside > .split:first-child, .unit .split { margin-bottom: .4rem; }
@@ -309,7 +311,9 @@ function stage(id, title, shape, note, content, cls="") {
 }
 
 function unit(id,title,content) {
-  const link = id ? `<a href="${architecture(id.split("-")[0])}">架构位置 ↗</a>` : "";
+  const key = id.split("-")[0];
+  const stage = ["fc1","gelu","fc2"].includes(key) ? "ffn" : key;
+  const link = `<a href="${architecture(stage)}">架构位置 ↗</a>`;
   return `<div class="unit" id="${id}"><div class="split"><h3>${title}</h3>${link}</div>${content}</div>`;
 }
 
@@ -529,7 +533,8 @@ function blockView(b,i) {
   const w = weights.blocks[i];
   const suffix = i ? "-"+i : "";
   return `<div id="block${suffix}">` +
-    (step.blocks.length > 1 ? `<h2>TransformerBlock ${i}</h2>` : "") +
+    `<div class="split block-title screen"><h2>TransformerBlock ${i} · 两次残差更新</h2>
+      <a href="${architecture("block")}">架构位置 ↗</a></div>` +
     normalization("norm1"+suffix,"前置归一化 · norm1",b.norm1,w.norm1_scale,w.norm1_shift) +
     attention(b,w,suffix) + residual("res1"+suffix,"残差相加 ①",b.res1,"Block 输入","注意力输出") +
     normalization("norm2"+suffix,"前置归一化 · norm2",b.norm2,w.norm2_scale,w.norm2_shift) +
@@ -716,7 +721,7 @@ function renderControls() {
     ? button("mode","delta","增量观察",!full)+button("mode","full","完整推理",full) : "";
   const actions = tracing ? '<button data-expand="yes">展开全部数据</button><button data-expand="no">收起明细</button><button data-expand="stages">折叠模块</button>' : "";
   controls.innerHTML = `<div class="split"><div class="tabs">${tabs}</div>
-    <div class="tools">${mode}${actions}${button("precision","toggle",precise ? "原始精度" : "三位小数",precise)}
+    <div class="tools">${mode}${actions}${button("precision","toggle",precise ? "恢复三位小数" : "查看原始精度",precise)}
     <button data-print="yes">打印 A4</button></div></div>`;
   if (tracing) {
     const chips = names().map((name,t) => `<button data-token="${t}" class="${prefixLength() && t>=prefixLength() ? "is-new" : ""}" aria-pressed="${t===token}">${name}</button>`);
@@ -726,6 +731,23 @@ function renderControls() {
     controls.insertAdjacentHTML("beforeend",`<div class="split"><div class="chips">追踪 ${chips.join("")}</div><div class="route">${links.join("")}</div></div>`);
   }
   document.getElementById("overview").href = step ? architecture("embedding") : "diagrams/gpt2toy-architecture.html";
+  updateRoute();
+}
+
+function updateRoute() {
+  const links = controls.querySelectorAll(".route a");
+  if (!links.length) return;
+  const edge = Math.max(0,controls.getBoundingClientRect().bottom) + 20;
+  let active = links[0];
+  for (const link of links) {
+    if (document.getElementById(link.hash.slice(1)).getBoundingClientRect().top <= edge) active = link;
+  }
+  if (scrollY + innerHeight >= document.documentElement.scrollHeight - 1) active = links[links.length-1];
+  const previous = controls.querySelector("[aria-current]");
+  if (active !== previous) {
+    previous?.removeAttribute("aria-current");
+    active.setAttribute("aria-current","location");
+  }
 }
 
 function toggleData(expand) {
@@ -816,6 +838,8 @@ document.addEventListener("pointermove",event=>{
   tooltip.style.top = Math.min(innerHeight-tooltip.offsetHeight-8,event.clientY+12)+"px";
 });
 window.addEventListener("scroll",()=>{tooltip.hidden=true;},true);
+window.addEventListener("scroll",updateRoute);
+main.addEventListener("toggle",updateRoute,true);
 
 const printState = [];
 window.addEventListener("beforeprint",()=>{
