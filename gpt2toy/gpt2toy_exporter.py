@@ -1188,6 +1188,7 @@ def generate_html_inspector(trace_data):
 <title>GPT-2 Toy 全链路交互式观战面板 (Interactive Dissection Inspector)</title>
 <style>
   :root {
+    font-size: 14px;
     --bg: #ffffff;
     --panel: #ffffff;
     --panel-alt: #f8fafc;
@@ -1229,7 +1230,7 @@ def generate_html_inspector(trace_data):
     box-shadow: none;
   }
   .header h1 {
-    font-size: 22px;
+    font-size: 1.375rem;
     font-weight: 700;
     color: var(--text);
     display: flex;
@@ -1238,7 +1239,7 @@ def generate_html_inspector(trace_data):
   }
   .header .sub {
     color: var(--muted);
-    font-size: 13.5px;
+    font-size: 0.875rem;
     margin-top: 6px;
   }
   .badge-row {
@@ -1248,7 +1249,7 @@ def generate_html_inspector(trace_data):
   }
   .badge {
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 0.75rem;
     padding: 4px 10px;
     border-radius: 999px;
     background: var(--panel-alt);
@@ -1288,7 +1289,7 @@ def generate_html_inspector(trace_data):
     padding: 8px 16px;
     border-radius: 8px;
     cursor: pointer;
-    font-size: 13.5px;
+    font-size: 0.875rem;
     font-weight: 600;
     transition: all 0.15s;
   }
@@ -1311,7 +1312,7 @@ def generate_html_inspector(trace_data):
     border: 1px solid var(--border);
     padding: 6px 12px;
     border-radius: 7px;
-    font-size: 12.5px;
+    font-size: 0.8rem;
     cursor: pointer;
   }
   .act-btn:hover { border-color: var(--accent); color: var(--accent); }
@@ -1337,10 +1338,10 @@ def generate_html_inspector(trace_data):
     background: var(--panel);
     border: 1px solid var(--border);
     font-family: var(--mono);
-    font-size: 13px;
+    font-size: 0.8rem;
     margin-right: 6px;
   }
-  .token-Zero .pos { color: var(--amber); font-size: 11px; }
+  .token-Zero .pos { color: var(--amber); font-size: 0.7rem; }
   .token-Zero .str { color: var(--green); font-weight: 700; }
 
   .stage-card {
@@ -1363,7 +1364,7 @@ def generate_html_inspector(trace_data):
   .stage-header:hover { background: #f1f5f9; }
   .stage-title {
     font-weight: 700;
-    font-size: 15px;
+    font-size: 0.95rem;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -1371,7 +1372,7 @@ def generate_html_inspector(trace_data):
   }
   .stage-toggle-hint {
     color: var(--muted);
-    font-size: 12px;
+    font-size: 0.75rem;
     white-space: nowrap;
   }
   .stage-body {
@@ -1387,7 +1388,7 @@ def generate_html_inspector(trace_data):
     padding: 10px 14px;
     border-radius: 6px;
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: 0.8rem;
     color: #1e293b;
     margin-bottom: 14px;
   }
@@ -1410,7 +1411,7 @@ def generate_html_inspector(trace_data):
     padding: 13px;
   }
   .sub-box h4 {
-    font-size: 13.5px;
+    font-size: 0.875rem;
     color: var(--accent);
     margin-bottom: 10px;
     display: flex;
@@ -1428,7 +1429,7 @@ def generate_html_inspector(trace_data):
     width: 100%;
     border-collapse: collapse;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 0.75rem;
   }
   table.mat-table th, table.mat-table td {
     border: 1px solid #cbd5e1;
@@ -1491,7 +1492,7 @@ def generate_html_inspector(trace_data):
     padding: 8px 12px;
     border-radius: 8px;
     font-family: var(--mono);
-    font-size: 12px;
+    font-size: 0.75rem;
     z-index: 9999;
     display: none;
     box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15);
@@ -1515,14 +1516,41 @@ def generate_html_inspector(trace_data):
       width: 100%;
       margin: 0;
       padding: 0;
-      font-size: 9pt;
-      line-height: 1.4;
+      font-size: 8.5pt;
+      line-height: 1.35;
     }
     .toolbar, #tooltip, .stage-toggle-hint {
       display: none !important;
     }
     .stage-card.collapsed .stage-body {
       display: block !important;
+    }
+    .header, .flow-banner {
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      gap: 6px;
+    }
+    .badge-row {
+      gap: 4px;
+    }
+    .badge, .token-Zero {
+      padding: 2px 6px;
+    }
+    .stage-card {
+      margin-bottom: 8px;
+      overflow: visible;
+    }
+    .stage-header, .stage-body, .sub-box {
+      padding: 8px;
+    }
+    .sub-box {
+      min-width: 0;
+    }
+    .sub-box h4, .formula-box {
+      margin-bottom: 6px;
+    }
+    .formula-box {
+      padding: 5px 8px;
     }
     .header, .flow-banner, .sub-box, tr {
       break-inside: avoid;
@@ -1533,11 +1561,11 @@ def generate_html_inspector(trace_data):
       page-break-after: avoid;
     }
     .grid-2 {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 8px;
     }
     .grid-4 {
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
     }
     .table-wrap {
@@ -1547,8 +1575,8 @@ def generate_html_inspector(trace_data):
       font-size: 7.5pt;
     }
     table.mat-table th, table.mat-table td {
-      padding: 3px 4px;
-      word-break: break-word;
+      padding: 2px 3px;
+      overflow-wrap: anywhere;
     }
     table.mat-table td.row-lbl {
       white-space: normal;
@@ -1600,16 +1628,23 @@ function escHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
-function fmt(v, p=4) {
+function fmt(v) {
   if (v === null || v === undefined) return "None";
   if (v === "-Infinity") return "-∞";
   if (v === "Infinity") return "+∞";
-  if (typeof v === "number") return v.toFixed(p);
+  if (typeof v === "number") {
+    const fixed = v.toFixed(3);
+    return fixed === "-0.000" ? "0.000" : fixed;
+  }
   return String(v);
 }
 
-function fmtVec(arr, p=4) {
-  return "[" + arr.map(x => fmt(x, p)).join(", ") + "]";
+function fmtVec(arr) {
+  return "[" + arr.map(fmt).join(", ") + "]";
+}
+
+function fmtDiagnostic(v) {
+  return v !== 0 && Math.abs(v) < 0.001 ? v.toExponential(3) : fmt(v);
 }
 
 function renderHeaderBadges() {
@@ -1670,6 +1705,7 @@ function renderStepView(stepIdx) {
   const blk = step.blocks[0];
   const att = blk.att;
   const ln1 = blk.norm1;
+  const ln1Eps = fmtDiagnostic(ln1.eps);
   const ln2 = blk.norm2;
   const ffn = blk.ffn;
   const res1 = blk.res1;
@@ -1687,14 +1723,14 @@ function renderStepView(stepIdx) {
   html += `
     <div class="flow-banner">
       <div>
-        <div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">
+        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:6px;">
           自回归生成 Step ${step.step_num} 输入上下文序列 (B=1, T=${T})：
         </div>
         <div>${tokPills}</div>
       </div>
       <div style="text-align:right;">
-        <div style="font-size:12px;color:var(--muted);">本步贪婪采样预测结果</div>
-        <div style="font-family:var(--mono);font-size:15px;color:var(--green);font-weight:700;">
+        <div style="font-size:0.75rem;color:var(--muted);">本步贪婪采样预测结果</div>
+        <div style="font-family:var(--mono);font-size:0.95rem;color:var(--green);font-weight:700;">
           next_token = ID=${pred.next_token_id} ("${escHtml(pred.next_token_str)}") → "${escHtml(pred.updated_text)}"
         </div>
       </div>
@@ -1761,7 +1797,7 @@ function renderStepView(stepIdx) {
     for (let d = 0; d < EMB_DIM; d++) {
       const xin = ln1.in[t][d];
       const xout = ln1.out[t][d];
-      const tip = `Pre-LN 1 验算 (t${t}, d${d}):\\n(x=${fmt(xin)} - μ=${fmt(mu)}) / √(σ²=${fmt(vr)} + 1e-5) = ${fmt(xout)}`;
+      const tip = `Pre-LN 1 验算 (t${t}, d${d}):\\n(x=${fmt(xin)} - μ=${fmt(mu)}) / √(σ²=${fmt(vr)} + ${ln1Eps}) = ${fmt(xout)}`;
       outCells += `<td data-tip="${escHtml(tip)}" style="${heatBg(xout, -2, 2)}">${fmt(xout)}</td>`;
     }
     ln1Rows += `
@@ -1788,7 +1824,7 @@ function renderStepView(stepIdx) {
       </div>
       <div class="stage-body">
         <div class="formula-box">
-          数学公式: μ_t = mean(x_t),  σ²_t = var(x_t, unbiased=False),  x_norm1 = (x_t - μ_t) / √(σ²_t + 1e-5) * scale + shift
+          数学公式: μ_t = mean(x_t),  σ²_t = var(x_t, unbiased=False),  x_norm1 = (x_t - μ_t) / √(σ²_t + ${ln1Eps}) * scale + shift
         </div>
         <div class="table-wrap"><table class="mat-table">
           <thead>
@@ -1862,7 +1898,7 @@ function renderStepView(stepIdx) {
 
     headsEvoHtml += `
       <div style="margin-top:16px;">
-        <div style="font-weight:700;font-size:14px;margin-bottom:10px;color:${h===0 ? 'var(--accent)' : 'var(--purple)'};">
+        <div style="font-weight:700;font-size:0.875rem;margin-bottom:10px;color:${h===0 ? 'var(--accent)' : 'var(--purple)'};">
           🔹 Head ${h} 注意力矩阵四步同屏演化 (源自线性映射列 [${h*HEAD_DIM}..${(h+1)*HEAD_DIM-1}])：
         </div>
         <div class="grid-4">${stageBoxes}</div>
@@ -1974,8 +2010,8 @@ function renderStepView(stepIdx) {
       <tr>
         <td class="row-lbl">${escHtml(tLabels[t])}</td>
         <td style="text-align:left;">${fmtVec(ln2.out[t])} (μ=${fmt(ln2.mean[t])}, σ²=${fmt(ln2.var[t])})</td>
-        <td style="text-align:left;color:var(--muted);font-size:11.5px;">${fmtVec(ffn.fc1_out[t].slice(0, Math.min(6, FFN_DIM)))} ... (${FFN_DIM}维)</td>
-        <td style="text-align:left;color:var(--amber);font-size:11.5px;">${fmtVec(ffn.gelu_out[t].slice(0, Math.min(6, FFN_DIM)))} ... (${FFN_DIM}维)</td>
+        <td style="text-align:left;color:var(--muted);font-size:0.96em;">${fmtVec(ffn.fc1_out[t].slice(0, Math.min(6, FFN_DIM)))} ... (${FFN_DIM}维)</td>
+        <td style="text-align:left;color:var(--amber);font-size:0.96em;">${fmtVec(ffn.gelu_out[t].slice(0, Math.min(6, FFN_DIM)))} ... (${FFN_DIM}维)</td>
         <td style="text-align:left;color:var(--accent);">${fmtVec(ffn.fc2_out[t])}</td>
         <td style="text-align:left;color:var(--green);font-weight:600;">${fmtVec(res2.out[t])}</td>
       </tr>
@@ -2021,8 +2057,9 @@ function renderStepView(stepIdx) {
     for (let v = 0; v < TRACE.config.vocab_size; v++) {
       const lv = outSt.logits_all[t][v];
       const pv = outSt.probs_all[t][v];
-      const tip = `位置 t${t} 预测词 ID=${v} ('${TRACE.vocab[v].token}'):\\nLogit = ${fmt(lv)}\\nSoftmax 概率 = ${(pv*100).toFixed(2)}%`;
-      lCells += `<td data-tip="${escHtml(tip)}" style="${heatBg(pv, 0, 1, true)}">${fmt(lv)} <span style="color:var(--muted);font-size:11px;">(${(pv*100).toFixed(1)}%)</span></td>`;
+      const pct = fmt(pv * 100);
+      const tip = `位置 t${t} 预测词 ID=${v} ('${TRACE.vocab[v].token}'):\\nLogit = ${fmt(lv)}\\nSoftmax 概率 = ${pct}%`;
+      lCells += `<td data-tip="${escHtml(tip)}" style="${heatBg(pv, 0, 1, true)}">${fmt(lv)} <span style="color:var(--muted);font-size:0.92em;">(${pct}%)</span></td>`;
     }
     logitRows += `
       <tr class="${isLast ? 'selected-row' : ''}">
@@ -2035,7 +2072,7 @@ function renderStepView(stepIdx) {
 
   let candRows = "";
   pred.candidates.forEach(c => {
-    const pct = (c.prob * 100).toFixed(2);
+    const pct = fmt(c.prob * 100);
     candRows += `
       <tr class="${c.is_selected ? 'selected-row' : ''}">
         <td class="row-lbl">ID=${c.id} ('${escHtml(c.token)}')</td>
@@ -2102,12 +2139,13 @@ function renderCompareView() {
   const inv = comparisons.invariance || {};
   const checks = comparisons.invariance_checks || [];
   const tolerance = Number(inv.tolerance || 0);
+  const toleranceText = fmtDiagnostic(tolerance);
   const checksPass = checks.length > 0 && checks.every(c => c.passed === true && Number(c.max_diff) <= tolerance);
   const verified = inv.status === "verified" && checksPass;
   const checkRows = checks.map(c => {
     const passed = c.passed === true && Number(c.max_diff) <= tolerance;
     const status = verified && passed ? "通过 tolerance 检查" : (passed ? "单项通过；整体条件未确认" : "未通过 tolerance 检查");
-    return "<tr><td class=\\"row-lbl\\">" + escHtml(c.name) + "</td><td>" + Number(c.max_diff).toFixed(8) + "</td><td>" + status + "</td></tr>";
+    return "<tr><td class=\\"row-lbl\\">" + escHtml(c.name) + "</td><td>" + fmtDiagnostic(Number(c.max_diff)) + "</td><td>" + status + "</td></tr>";
   }).join("");
 
   let kvContent = "";
@@ -2131,10 +2169,10 @@ function renderCompareView() {
   }
   const invReason = inv.reason || (inv.status === "verified" && !checksPass ? "逐张量检查缺失或未通过 tolerance，不能标记为已验证。" : "没有符合条件的比较资料。");
   const invText = verified
-    ? "比较 Step " + inv.step_a + " (T=" + inv.seq_len_a + ") 与 Step " + inv.step_b + " (T=" + inv.seq_len_b + ") 的 " + inv.prefix_len + " 个相同前缀位置；tolerance=" + tolerance + "。"
+    ? "比较 Step " + inv.step_a + " (T=" + inv.seq_len_a + ") 与 Step " + inv.step_b + " (T=" + inv.seq_len_b + ") 的 " + inv.prefix_len + " 个相同前缀位置；tolerance=" + toleranceText + "。"
     : "未确认可复用的相同前缀。状态：" + escHtml(inv.status || "not_comparable") + "。原因：" + escHtml(invReason);
   const kvExplanation = verified
-    ? "因果遮罩排除未来 Token。当两次前向传播使用相同前缀与位置索引、推断模式关闭 Dropout 时，可以按 tolerance " + tolerance + " 比较并复用历史 K/V。本次检查通过；不同硬件或核心仍可能产生微小浮点差异。"
+    ? "因果遮罩排除未来 Token。当两次前向传播使用相同前缀与位置索引、推断模式关闭 Dropout 时，可以按 tolerance " + toleranceText + " 比较并复用历史 K/V。本次检查通过；不同硬件或核心仍可能产生微小浮点差异。"
     : "因果遮罩只排除未来 Token。复用历史 K/V 还要求相同前缀与位置索引、推断模式关闭 Dropout，并按 tolerance 检查；这份记录没有通过完整条件，不能当作 KV Cache 成功证明。";
 
   const same = comparisons.same_token_diff_pos || {available: false, reason: "没有提供同 Token 不同位置比较。"};
