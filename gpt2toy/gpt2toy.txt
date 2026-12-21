@@ -447,8 +447,8 @@
 ==============================================================================
                [多轨剖析文件已成功生成 (Multi-Track Export)]
 ==============================================================================
-  1. JSON 结构化全精度数据 : F:\LLM\BuildLLM\LLMs-from-scratch\gpt2toy\gpt2toy_trace.json
-  2. Markdown 深度剖析报告 : F:\LLM\BuildLLM\LLMs-from-scratch\gpt2toy\gpt2toy_dissection.md
-  3. HTML 交互式观战面板   : F:\LLM\BuildLLM\LLMs-from-scratch\gpt2toy\gpt2toy_inspector.html
+  1. JSON 结构化全精度数据 : f:\LLM\BuildLLM\LLMs-from-scratch\gpt2toy\gpt2toy_trace.json
+  2. Markdown 深度剖析报告 : f:\LLM\BuildLLM\LLMs-from-scratch\gpt2toy\gpt2toy_dissection.md
+  3. HTML 交互式观战面板   : f:\LLM\BuildLLM\LLMs-from-scratch\gpt2toy\gpt2toy_inspector.html
 ==============================================================================
 
