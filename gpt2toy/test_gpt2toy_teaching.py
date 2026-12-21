@@ -277,9 +277,27 @@ class GPTToyTeachingTests(unittest.TestCase):
         self.assertNotIn("[Block 0 逐行", outputs["standard"])
         self.assertNotIn("Initialized Weights", outputs["standard"])
         self.assertIn("KV Cache 可复用", outputs["standard"])
+        summary, trace = outputs["standard"].split(">>> GPTModel.forward begin", 1)
+        self.assertIn("25.942%", summary)
+        self.assertIn("27.497%", summary)
+        self.assertIn("各模块参数量组织分布", summary)
+        self.assertIn("逐词映射明细", summary)
+        self.assertIn(">>> MultiHeadAttention.forward begin", trace)
+        self.assertIn("多头空间拆分", trace)
+        self.assertIn("新增位置的词表 Softmax 概率分布", trace)
+        self.assertIn("20.714%", trace)
+        self.assertEqual(outputs["standard"].count("本步重算全部 5 个位置"), 1)
+        self.assertIn("15/15 项，最大绝对差值 0.000", outputs["standard"])
+        self.assertIn("QKᵀ → 因果遮罩 → 缩放 → Softmax", outputs["standard"])
+        self.assertNotIn("完全一致，因果不变", outputs["standard"])
+        self.assertNotIn(">>> GPTModel.forward begin", outputs["summary"])
 
         self.assertIn("[Block 0 逐行 01]", outputs["debug"])
         self.assertIn("Initialized Weights", outputs["debug"])
+        self.assertLess(outputs["debug"].index("(3b) 因果遮罩"),
+                        outputs["debug"].index("(3c) 缩放得分"))
+        self.assertLess(outputs["debug"].index("(3d) Softmax"),
+                        outputs["debug"].index("辅助对照：无遮罩缩放"))
 
         self.assertLess(len(outputs["summary"]), len(outputs["standard"]))
         self.assertLess(len(outputs["standard"]), len(outputs["debug"]))

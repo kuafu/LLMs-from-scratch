@@ -132,21 +132,11 @@ def print_residual_comparison(shortcut, sub_out, merged, indent="", row_labels=N
         print(f"{indent}  => out  ={m_str}")
 
 
-def _prefix_reuse_note(prefix_skip, prev_step_num, indent):
-    """在标准模式下提示与上一步完全一致的前缀位置。"""
-    if prefix_skip <= 0:
-        return
-    prev_ref = f"Step {prev_step_num}" if prev_step_num is not None else "上一步"
-    end_tok = f"t{prefix_skip - 1}" if prefix_skip > 1 else "t0"
-    range_str = f"t0..{end_tok}" if prefix_skip > 1 else "t0"
-    print(f"{indent}{range_str}: (与 {prev_ref} 完全一致，因果不变 / KV Cache 可复用；仅展示新增位置)")
-
-
 def _inspect_attention(
     *, module, x, queries_merged, keys_merged, values_merged, queries, keys, values,
     raw_scores, mask_bool, scaled_scores, attn_weights, context_per_head, context_vec,
     out, verbose, show_data, token_labels, record_dict,
-    verbosity="standard", prefix_skip=0, prev_step_num=None,
+    verbosity="standard", prefix_skip=0,
 ):
     """读取 MHA（Multi-Head Attention）各阶段：Q/K/V（Query/Key/Value）、得分、权重、聚合值和输出投影。
 
@@ -169,7 +159,6 @@ def _inspect_attention(
         )
         print(f"  │   │   │   │      [注: {head_columns}]")
         if show_data:
-            _prefix_reuse_note(active_skip, prev_step_num, "  │   │   │   │        ")
             for t_idx in row_indices:
                 lbl = t_labels[t_idx].ljust(max_t_len)
                 q_m = format_1d(queries_merged[0, t_idx])
@@ -190,7 +179,6 @@ def _inspect_attention(
             for h in range(module.num_heads):
                 col_range = f"[{h * module.head_dim}..{(h + 1) * module.head_dim - 1}]"
                 print(f"  │   │   │   │      [Head {h} (源自列 {col_range})] Queries / Keys / Values (形状 {num_tokens}×{module.head_dim}):")
-                _prefix_reuse_note(active_skip, prev_step_num, "  │   │   │   │        ")
                 for t_idx in row_indices:
                     q_str = format_1d(queries[0, h, t_idx])
                     k_str = format_1d(keys[0, h, t_idx])
@@ -199,29 +187,31 @@ def _inspect_attention(
                     print(f"  │   │   │   │        {lbl} | Q_{h}={q_str}  K_{h}={k_str}  V_{h}={v_str}")
 
     if verbose:
-        print(f"  │   │   │   ├── 3. 注意力得分矩阵四步演化 (Raw Dot -> Scaled -> Causal Masked -> Softmax Weights):")
+        print(f"  │   │   │   ├── 3. 注意力得分矩阵四步演化 (QKᵀ → 因果遮罩 → 缩放 → Softmax):")
         print(f"  │   │   │   │      矩阵形状: (B={b}, Heads={module.num_heads}, T={num_tokens}, T={num_tokens}), 缩放因子 sqrt(d_k) = sqrt({module.head_dim}) ≈ {scale_factor:.3f}")
         if show_data:
             if verbosity != "debug":
-                print("  │   │   │   │      [注: 标准模式直接展示最终 Softmax 注意力权重；Raw/Scaled/Masked 中间矩阵见 debug 模式、MD 折叠区或 JSON]")
+                print("  │   │   │   │      [注: 这里展示最终注意力权重；逐项得分可用 --verbosity debug 查看]")
             for h in range(module.num_heads):
                 if verbosity == "debug":
                     print(f"  │   │   │   │      [Head {h}] (3a) 原始点积得分 raw_scores = Q_{h} @ K_{h}^T:")
                     print_2d_tensor(raw_scores[0, h], indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
-                    print(f"  │   │   │   │      [Head {h}] (3b) 缩放得分 unmasked_scaled = raw_scores / {scale_factor:.3f}:")
-                    print_2d_tensor(unmasked_scaled_scores[0, h], indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
-                    print(f"  │   │   │   │      [Head {h}] (3c) 因果掩码后得分 scaled_scores (上三角 j>i 置为 -inf 阻断未来信息):")
+                    print(f"  │   │   │   │      [Head {h}] (3b) 因果遮罩 attn_scores：未来位置 j>i 置为 -inf")
+                    masked_raw = raw_scores[0, h].masked_fill(mask_bool, -torch.inf)
+                    print_2d_tensor(masked_raw, indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
+                    print(f"  │   │   │   │      [Head {h}] (3c) 缩放得分 scaled_scores = attn_scores / {scale_factor:.3f}:")
                     print_2d_tensor(scaled_scores[0, h], indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
                 print(f"  │   │   │   │      [Head {h}] (3d) Softmax / Dropout 后的实际注意力权重矩阵 attn_weights:")
-                _prefix_reuse_note(active_skip, prev_step_num, "  │   │   │   │        ")
                 print_2d_tensor(attn_weights[0, h], indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
                 row_sums = attn_weights[0, h].sum(dim=-1)[active_skip:]
                 print(f"  │   │   │   │        实际行和: {format_1d(row_sums)}")
+                if verbosity == "debug":
+                    print(f"  │   │   │   │      [Head {h}] 辅助对照：无遮罩缩放 unmasked_scaled = raw_scores / {scale_factor:.3f}")
+                    print_2d_tensor(unmasked_scaled_scores[0, h], indent="  │   │   │   │        ", row_labels=t_labels, row_indices=row_indices)
 
     if verbose:
         print(f"  │   │   │   ├── 4. Value 加权聚合与多头拼接: context_h = attn_weights_h @ V_h -> 左右拼接恢复 (B={b}, T={num_tokens}, d_out={module.d_out})")
         if show_data:
-            _prefix_reuse_note(active_skip, prev_step_num, "  │   │   │   │        ")
             for t_idx in row_indices:
                 lbl = t_labels[t_idx].ljust(max_t_len)
                 head_str = " || ".join(
@@ -234,7 +224,6 @@ def _inspect_attention(
     if verbose:
         print(f"  │   │   │   └── 5. 输出线性投影 (out_proj: context @ W_out^T + b_out): 最终输出形状 (B={b}, T={num_tokens}, d_out={module.d_out})")
         if show_data:
-            _prefix_reuse_note(active_skip, prev_step_num, "  │   │   │            ")
             print_2d_tensor(out[0], indent="  │   │   │            ", row_labels=t_labels, row_indices=row_indices)
 
     if record_dict is not None:
@@ -263,7 +252,7 @@ def _inspect_attention(
         })
 
 
-def _inspect_layer_norm(*, x, mean, var, std, norm_x, out, eps, verbose, show_data, token_labels, ln_name, indent, record_dict, prefix_skip=0, prev_step_num=None):
+def _inspect_layer_norm(*, x, mean, var, std, norm_x, out, eps, verbose, show_data, token_labels, ln_name, indent, record_dict, prefix_skip=0):
     """讲解逐 Token 的 LN（Layer Normalization）输入统计、归一化结果及输出统计。"""
     post_mean = out.mean(dim=-1)
     post_var = out.var(dim=-1, unbiased=False)
@@ -276,7 +265,6 @@ def _inspect_layer_norm(*, x, mean, var, std, norm_x, out, eps, verbose, show_da
         max_lbl = max((len(t_labels[i]) for i in row_indices), default=0)
         print(f"{indent}├── [{ln_name}] 逐位置归一化: (x - μ) / sqrt(σ² + {_fmt_diagnostic(eps)}) * scale + shift | 形状保持 {tuple(out.shape)}")
         if show_data:
-            _prefix_reuse_note(active_skip, prev_step_num, f"{indent}│     ")
             for t_idx in row_indices:
                 lbl = t_labels[t_idx].ljust(max_lbl)
                 m_val = mean[0, t_idx, 0].item()
@@ -301,7 +289,7 @@ def _inspect_layer_norm(*, x, mean, var, std, norm_x, out, eps, verbose, show_da
         })
 
 
-def _inspect_feed_forward(*, x, h1, h2, out, verbose, show_data, token_labels, record_dict, prefix_skip=0, prev_step_num=None):
+def _inspect_feed_forward(*, x, h1, h2, out, verbose, show_data, token_labels, record_dict, prefix_skip=0):
     """记录 FFN（Feed-Forward Network）的升维投影、GELU 激活和降维输出。"""
     num_tokens = x.shape[1]
     t_labels = token_labels or [f"t{i}" for i in range(num_tokens)]
@@ -310,8 +298,6 @@ def _inspect_feed_forward(*, x, h1, h2, out, verbose, show_data, token_labels, r
 
     if verbose:
         print(f"  │   │   ├── [FFN 子层: 逐位置前馈网络 (Feed-Forward Network)]")
-        if show_data and active_skip:
-            _prefix_reuse_note(active_skip, prev_step_num, "  │   │   │     ")
 
     if verbose:
         print(f"  │   │   │   ├── 1. 升维投影 Linear({x.shape[-1]} -> {h1.shape[-1]}): {tuple(x.shape)} -> {tuple(h1.shape)}")
@@ -332,7 +318,7 @@ def _inspect_feed_forward(*, x, h1, h2, out, verbose, show_data, token_labels, r
         })
 
 
-def _inspect_embeddings(*, module, input_ids, pos_indices, tok_embeds, pos_embeds, x_emb, x, verbose, show_data, token_labels, record_dict, verbosity="standard", prefix_skip=0, prev_step_num=None):
+def _inspect_embeddings(*, module, input_ids, pos_indices, tok_embeds, pos_embeds, x_emb, x, verbose, show_data, token_labels, record_dict, verbosity="standard", prefix_skip=0):
     """检查 Token/位置嵌入及相加后的输入；快照只包含 batch[0]。"""
     batch_size, seq_len = input_ids.shape
     t_labels = token_labels
@@ -347,19 +333,16 @@ def _inspect_embeddings(*, module, input_ids, pos_indices, tok_embeds, pos_embed
     if verbose:
         print(f"  │   ├── 词嵌入查表 tok_emb(input_ids): 从 tok_emb.weight ({module.tok_emb.num_embeddings}×{module.tok_emb.embedding_dim}) 按行抽取 -> 形状 (B={batch_size}, T={seq_len}, emb_dim={module.tok_emb.embedding_dim})")
         if show_data:
-            _prefix_reuse_note(active_skip, prev_step_num, "  │   │     ")
             print_2d_tensor(tok_embeds[0], indent="  │   │     ", row_labels=t_labels, row_indices=row_indices)
 
         print(f"  │   ├── 位置嵌入查表 pos_emb(0..{seq_len - 1}): 从 pos_emb.weight ({module.pos_emb.num_embeddings}×{module.pos_emb.embedding_dim}) 取前 {seq_len} 行 -> 形状 (T={seq_len}, emb_dim={module.pos_emb.embedding_dim})")
         if show_data:
             pos_labels = [f"Pos={i} ({t_labels[i]})" for i in range(seq_len)]
-            _prefix_reuse_note(active_skip, prev_step_num, "  │   │     ")
             print_2d_tensor(pos_embeds, indent="  │   │     ", row_labels=pos_labels, row_indices=row_indices)
 
     if verbose:
         print(f"  │   └── 嵌入广播相加融合 x = tok_emb + pos_emb: 形状 {tuple(x.shape)}")
         if show_data:
-            _prefix_reuse_note(active_skip, prev_step_num, "  │         ")
             for t_idx in row_indices:
                 lbl = t_labels[t_idx].ljust(max_lbl)
                 tid = input_ids[0, t_idx].item()
@@ -384,7 +367,7 @@ def _inspect_embeddings(*, module, input_ids, pos_indices, tok_embeds, pos_embed
     })
 
 
-def _inspect_output(*, module, input_ids, logits, verbose, show_data, token_labels, record_dict, prefix_skip=0, prev_step_num=None):
+def _inspect_output(*, module, input_ids, logits, verbose, show_data, token_labels, record_dict, prefix_skip=0):
     """展示全序列各位置的词表 Logits 与 Softmax 概率，并保存首个样本。"""
     batch_size, seq_len = input_ids.shape
     t_labels = token_labels
@@ -395,10 +378,10 @@ def _inspect_output(*, module, input_ids, logits, verbose, show_data, token_labe
     if verbose:
         print(f"  │   └── 词表空间投影 out_head(x): x_final_norm @ out_head.weight^T | (B={batch_size}, T={seq_len}, emb_dim={module.cfg['emb_dim']}) -> (B={batch_size}, T={seq_len}, vocab_size={module.cfg['vocab_size']})")
         if show_data:
-            _prefix_reuse_note(active_skip, prev_step_num, "  │         ")
-            print(f"  │         [全序列每个位置对 {module.cfg['vocab_size']} 个词表 Token 的预测 Logits]:")
+            shown_rows = "新增位置" if active_skip else "全序列各位置"
+            print(f"  │         [{shown_rows}的词表 Logits（{module.cfg['vocab_size']} 个候选）]:")
             print_2d_tensor(logits[0], indent="  │         ", row_labels=t_labels, row_indices=row_indices)
-            print(f"  │         [全序列每个位置经 Softmax 归一化后的词表概率分布]:")
+            print(f"  │         [{shown_rows}的词表 Softmax 概率分布]:")
             print_2d_tensor(probs_all[0], indent="  │         ", row_labels=t_labels, row_indices=row_indices)
             print(f"  │         实际行和: {format_1d(probs_all[0].sum(dim=-1)[active_skip:])}")
         print(f"  └── [输出预测阶段完毕 -> 生成全序列 Logits 张量]\n")
@@ -433,8 +416,9 @@ def _start_generation(tokenizer, step, max_new_tokens, generated_ids, context_id
         print(f"  [自回归生成步骤 (Step {step + 1}/{max_new_tokens})]  累计序列长度 = {current_seq_len}, 本步上下文 T = {context_ids.shape[1]}")
         print(f"  累计文本: \"{current_text}\" (Token IDs: {current_ids})")
         print(f"  本步实际输入: {tokenizer.decode(cond_ids)!r} (Token IDs: {cond_ids})")
-        if reusable_prefix_len > 0:
-            print(f"  [增量提示]: 前 {reusable_prefix_len} 个位置与 Step {prev_step_rec['step_num']} 完全一致，本步新增分析位置: t{reusable_prefix_len}")
+        if context_start:
+            print(f"  滑动窗口取累计序列的最后 {len(cond_ids)} 个 Token，窗口内位置从 t0 重新编号。")
+        print(f"  下一词元取自末尾位置 t{len(cond_ids) - 1} {tokenizer.decode(cond_ids[-1:])!r} 的 Logits。")
         print("=" * 78)
 
     token_labels = [
@@ -472,7 +456,7 @@ def _finish_generation(tokenizer, step, logits_last, next_token_ids, generated_i
     if verbose:
         print(f"  │   ├── 提取末尾时间步 Logits (logits[:, -1, :], 对应 {token_labels[-1]}): 形状 {tuple(logits_last.shape)}")
     if verbose:
-        print(f"  │   ├── 词表中各候选 Token 预测分布 (Softmax 概率):")
+        print(f"  │   ├── 词表候选项（Softmax 概率用于展示，选词直接取末尾 Logits 的 argmax）:")
     candidates = []
     for token_word, tid in sorted(tokenizer.str_to_int.items(), key=lambda x: x[1]):
         prob_val = probs[tid].item()
@@ -491,7 +475,7 @@ def _finish_generation(tokenizer, step, logits_last, next_token_ids, generated_i
             "is_selected": tid == next_token_id,
         })
     if verbose:
-        print(f"  │   ├── 贪婪采样结果: next_token_ids = {next_token_ids.tolist()} -> Token ID = {next_token_id} (\"{next_word}\")")
+        print(f"  │   ├── 贪婪解码结果: next_token_ids = {next_token_ids.tolist()} -> Token ID = {next_token_id} (\"{next_word}\")")
     new_ids = generated_ids[0].tolist()
     new_text = tokenizer.decode(new_ids)
     if verbose:
@@ -535,7 +519,6 @@ class TeachingTrace:
         self._norm_idx = 0
         self._generating = False
         self._reusable_prefix_len = 0
-        self._prev_step_num = None
         self._forward_stack = []
 
     @property
@@ -576,14 +559,17 @@ class TeachingTrace:
     def _on_model_start(self, input_ids, training=False):
         """开始一次模型前向记录，按 batch[0] 输入建立 Token 标签与阶段容器。"""
         self._forward_stack = []
-        self._begin_forward("GPTModel", input_ids, input_name="input_ids")
         if not self._generating:
             self.record = {}
             self._reusable_prefix_len = 0
-            self._prev_step_num = None
         elif training:
             self._reusable_prefix_len = 0
             self.record["reusable_prefix_len"] = 0
+        prefix_skip = self._prefix_skip()
+        if self.verbose and self._print_tensors and prefix_skip:
+            print(f"  本步重算全部 {input_ids.shape[1]} 个位置。前 {prefix_skip} 个输入 ID 及位置与上步相同，"
+                  f"张量表从新增位置 t{prefix_skip} 开始。")
+        self._begin_forward("GPTModel", input_ids, input_name="input_ids")
         self.record["training"] = training
         self.record["embeddings"] = {}
         self.record["blocks"] = []
@@ -604,7 +590,7 @@ class TeachingTrace:
         _inspect_embeddings(
             **values, verbose=self.verbose, show_data=self._print_tensors,
             token_labels=self._labels, record_dict=record,
-            verbosity=self.verbosity, prefix_skip=self._prefix_skip(), prev_step_num=self._prev_step_num,
+            verbosity=self.verbosity, prefix_skip=self._prefix_skip(),
         )
 
     def _on_blocks_start(self, num_blocks):
@@ -665,7 +651,7 @@ class TeachingTrace:
         _inspect_layer_norm(
             **values, verbose=self.verbose, show_data=self._print_tensors,
             token_labels=self._labels, ln_name=name, indent=indent, record_dict=record,
-            prefix_skip=self._prefix_skip(), prev_step_num=self._prev_step_num,
+            prefix_skip=self._prefix_skip(),
         )
         self._end_forward("LayerNorm", values["out"])
 
@@ -680,7 +666,7 @@ class TeachingTrace:
         _inspect_attention(
             **values, verbose=self.verbose, show_data=self._print_tensors,
             token_labels=self._labels, record_dict=record,
-            verbosity=self.verbosity, prefix_skip=self._prefix_skip(), prev_step_num=self._prev_step_num,
+            verbosity=self.verbosity, prefix_skip=self._prefix_skip(),
         )
         self._end_forward("MultiHeadAttention", values["out"])
 
@@ -713,7 +699,7 @@ class TeachingTrace:
         _inspect_feed_forward(
             **values, verbose=self.verbose, show_data=self._print_tensors,
             token_labels=self._labels, record_dict=record,
-            prefix_skip=self._prefix_skip(), prev_step_num=self._prev_step_num,
+            prefix_skip=self._prefix_skip(),
         )
         self._end_forward("FeedForward", values["out"])
 
@@ -730,7 +716,6 @@ class TeachingTrace:
                 num_tokens = out.shape[1]
                 active_skip = self._prefix_skip() if 0 < self._prefix_skip() < num_tokens else 0
                 row_indices = list(range(active_skip, num_tokens))
-                _prefix_reuse_note(active_skip, self._prev_step_num, indent)
                 print_residual_comparison(
                     shortcut[0], sublayer_out[0], out[0],
                     indent=indent, row_labels=self._labels, sub_name=sub_name, row_indices=row_indices,
@@ -760,7 +745,7 @@ class TeachingTrace:
         _inspect_output(
             **values, verbose=self.verbose, show_data=self._print_tensors,
             token_labels=self._labels, record_dict=self.record["output_stage"],
-            prefix_skip=self._prefix_skip(), prev_step_num=self._prev_step_num,
+            prefix_skip=self._prefix_skip(),
         )
         self._end_forward("GPTModel", values["logits"], output_name="logits")
 
@@ -774,7 +759,6 @@ class TeachingTrace:
             self.verbose, prev_step_rec=prev_step_rec,
         )
         self._reusable_prefix_len = self.record["reusable_prefix_len"]
-        self._prev_step_num = prev_step_rec["step_num"] if prev_step_rec else None
         self._generating = True
 
     def _on_generation_end(self, step, logits_last, next_token_ids, generated_ids):
@@ -783,12 +767,27 @@ class TeachingTrace:
         if self.steps_records is not None:
             self.steps_records.append(self.record)
         self._reusable_prefix_len = 0
-        self._prev_step_num = None
         self._generating = False
 
 
+def print_generation_summary(steps, *, start_context, max_new_tokens):
+    """从实际预测记录打印两次前向之间的衔接。"""
+    print("=" * 78)
+    print("                         [生成概览]")
+    print("=" * 78)
+    print(f"  输入 {start_context!r}，固定生成 {max_new_tokens} 步。遇到 <|endoftext|> 仍继续。")
+    for step in steps:
+        prediction = step["prediction"]
+        token_id = prediction["next_token_id"]
+        t = step["seq_len"] - 1
+        print(f"  Step {step['step_num']} · T={step['seq_len']} · "
+              f"t{t} {step['input_tokens'][t]!r} → ID={token_id} {prediction['next_token_str']!r}"
+              f"（{prediction['probs_last'][token_id] * 100:.3f}%）")
+    print("  每步重算整个窗口，未启用 KV Cache。数值显示三位小数，逐项手算可能有舍入差异。")
+    print("=" * 78)
 
-def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, seed=None, verbosity="standard"):
+
+def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, seed=None, verbosity="standard", verbose=True):
     """从 PyTorch 模型统计参数量并打印配置；返回权重的脱图 CPU/Python 快照。"""
     _validate_verbosity(verbosity)
     vocab_sorted = sorted(tokenizer.str_to_int.items(), key=lambda x: x[1])
@@ -836,48 +835,49 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
         "total_parameter_bytes": sum(p.numel() * p.element_size() for p in model.parameters()),
     }
 
-    print("\n" + "=" * 78)
-    print("             GPT-2 Toy 模型配置与各模块参数量构成分析")
-    print("=" * 78)
-    print(f"  [超参数配置规格 (Hyperparameters)]:")
-    print(f"   * 词表大小 (vocab_size)      : {cfg['vocab_size']} (微型演示词表)")
-    print(f"   * 上下文长度 (context_length) : {cfg['context_length']} Tokens")
-    print(f"   * 嵌入维度 (emb_dim)         : {d}")
-    print(f"   * 注意力头数 (n_heads)        : {n_heads} (单头维度 head_dim = {d} // {n_heads} = {head_dim})")
-    print(f"   * 前馈隐藏维 (4 * emb_dim)    : {4 * d}")
-    print(f"   * Transformer 层数 (n_layers): {cfg['n_layers']}")
-    print(f"   * QKV 偏置 (qkv_bias)        : {cfg['qkv_bias']}")
-    print(f"   * Dropout 率 (drop_rate)     : {_fmt_diagnostic(cfg['drop_rate'])}")
-    print("-" * 78)
+    if verbose:
+        print("\n" + "=" * 78)
+        print("             GPT-2 Toy 模型配置与各模块参数量构成分析")
+        print("=" * 78)
+        print(f"  [超参数配置规格 (Hyperparameters)]:")
+        print(f"   * 词表大小 (vocab_size)      : {cfg['vocab_size']} (微型演示词表)")
+        print(f"   * 上下文长度 (context_length) : {cfg['context_length']} Tokens")
+        print(f"   * 嵌入维度 (emb_dim)         : {d}")
+        print(f"   * 注意力头数 (n_heads)        : {n_heads} (单头维度 head_dim = {d} // {n_heads} = {head_dim})")
+        print(f"   * 前馈隐藏维 (4 * emb_dim)    : {4 * d}")
+        print(f"   * Transformer 层数 (n_layers): {cfg['n_layers']}")
+        print(f"   * QKV 偏置 (qkv_bias)        : {cfg['qkv_bias']}")
+        print(f"   * Dropout 率 (drop_rate)     : {_fmt_diagnostic(cfg['drop_rate'])}")
+        print("-" * 78)
 
-    vocab_items = [f"'{w}': {idx}" for w, idx in vocab_sorted]
-    print(f"  [微型词表映射 (Vocab Mapping)]:")
-    print("   " + ", ".join(vocab_items))
-    print("-" * 78)
+        vocab_items = [f"'{w}': {idx}" for w, idx in vocab_sorted]
+        print(f"  [微型词表映射 (Vocab Mapping)]:")
+        print("   " + ", ".join(vocab_items))
+        print("-" * 78)
 
-    print(f"  [各模块参数量组织分布 (Parameter Breakdown - 实测统计)]:")
-    print(f"   1. 输入嵌入阶段 (Input Embeddings):")
-    print(f"      - 词嵌入查找表 (tok_emb.weight)         : {tok_emb_p:>4}  ({cfg['vocab_size']} × {d})")
-    print(f"      - 位置嵌入查找表 (pos_emb.weight)       : {pos_emb_p:>4}  ({cfg['context_length']} × {d})")
-    print(f"   2. Transformer 核心主干 ({cfg['n_layers']} 层堆叠):")
-    print(f"      - 单个 TransformerBlock 内部构成:")
-    print(f"        * Pre-LN 1 (norm1: scale + shift)    : {ln1_p:>4}  ({d} + {d})")
-    qkv_formula = f"3 × ({d}×{d} + {d})" if cfg["qkv_bias"] else f"3 × {d}×{d}"
-    print(f"        * 多头注意力 Q/K/V 权重 (qkv_bias={cfg['qkv_bias']}): {qkv_p:>4}  ({qkv_formula})")
-    print(f"        * 多头注意力输出投影 (out_proj: W + b) : {out_proj_p:>4}  ({d}×{d} + {d})")
-    print(f"        * 多头注意力小计 (MHA Total)          : {mha_p:>4}")
-    print(f"        * Pre-LN 2 (norm2: scale + shift)    : {ln2_p:>4}  ({d} + {d})")
-    print(f"        * 前馈第 1 层升维 (Linear {d}->{4*d} + b)  : {ffn_fc1_p:>4}  ({d}×{4*d} + {4*d})")
-    print(f"        * 前馈第 2 层降维 (Linear {4*d}->{d} + b)  : {ffn_fc2_p:>4}  ({4*d}×{d} + {d})")
-    print(f"        * 前馈网络小计 (FFN Total)            : {ffn_p:>4}")
-    print(f"      - 单个 Block 参数小计                   : {block_p:>4}")
-    print(f"      - 全部 {cfg['n_layers']} 个 Blocks 累计参数量           : {all_blocks_p:>4}")
-    print(f"   3. 输出预测阶段 (Output Head):")
-    print(f"      - 最终层归一化 (final_norm: scale+shift): {final_ln_p:>4}  ({d} + {d})")
-    print(f"      - 词表线性输出头 (out_head.weight, 无偏置): {out_head_p:>4}  ({cfg['vocab_size']} × {d})")
-    print("   " + "-" * 66)
-    print(f"   [Summary] 模型全模块可学习总参数量         : {total_p:>4}  (float32 约 {total_p * 4} Bytes)")
-    print("=" * 78)
+        print(f"  [各模块参数量组织分布 (Parameter Breakdown - 实测统计)]:")
+        print(f"   1. 输入嵌入阶段 (Input Embeddings):")
+        print(f"      - 词嵌入查找表 (tok_emb.weight)         : {tok_emb_p:>4}  ({cfg['vocab_size']} × {d})")
+        print(f"      - 位置嵌入查找表 (pos_emb.weight)       : {pos_emb_p:>4}  ({cfg['context_length']} × {d})")
+        print(f"   2. Transformer 核心主干 ({cfg['n_layers']} 层堆叠):")
+        print(f"      - 单个 TransformerBlock 内部构成:")
+        print(f"        * Pre-LN 1 (norm1: scale + shift)    : {ln1_p:>4}  ({d} + {d})")
+        qkv_formula = f"3 × ({d}×{d} + {d})" if cfg["qkv_bias"] else f"3 × {d}×{d}"
+        print(f"        * 多头注意力 Q/K/V 权重 (qkv_bias={cfg['qkv_bias']}): {qkv_p:>4}  ({qkv_formula})")
+        print(f"        * 多头注意力输出投影 (out_proj: W + b) : {out_proj_p:>4}  ({d}×{d} + {d})")
+        print(f"        * 多头注意力小计 (MHA Total)          : {mha_p:>4}")
+        print(f"        * Pre-LN 2 (norm2: scale + shift)    : {ln2_p:>4}  ({d} + {d})")
+        print(f"        * 前馈第 1 层升维 (Linear {d}->{4*d} + b)  : {ffn_fc1_p:>4}  ({d}×{4*d} + {4*d})")
+        print(f"        * 前馈第 2 层降维 (Linear {4*d}->{d} + b)  : {ffn_fc2_p:>4}  ({4*d}×{d} + {d})")
+        print(f"        * 前馈网络小计 (FFN Total)            : {ffn_p:>4}")
+        print(f"      - 单个 Block 参数小计                   : {block_p:>4}")
+        print(f"      - 全部 {cfg['n_layers']} 个 Blocks 累计参数量           : {all_blocks_p:>4}")
+        print(f"   3. 输出预测阶段 (Output Head):")
+        print(f"      - 最终层归一化 (final_norm: scale+shift): {final_ln_p:>4}  ({d} + {d})")
+        print(f"      - 词表线性输出头 (out_head.weight, 无偏置): {out_head_p:>4}  ({cfg['vocab_size']} × {d})")
+        print("   " + "-" * 66)
+        print(f"   [Summary] 模型全模块可学习总参数量         : {total_p:>4}  (float32 约 {total_p * 4} Bytes)")
+        print("=" * 78)
 
     # 收集全量权重矩阵字典
     blocks_weights = []
@@ -913,6 +913,9 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
         "final_norm_shift": model.final_norm.shift.detach().cpu().tolist(),
         "out_head_weight": model.out_head.weight.detach().cpu().tolist(),
     }
+
+    if not verbose:
+        return param_stats, weights_dict
 
     if print_weights:
         print("\n" + "=" * 78)
@@ -1063,7 +1066,7 @@ def collect_same_token_example(model, tokenizer, text, positions=(2, 4)):
     }
 
 
-def analyze_and_print_cross_step_insights(steps_records, same_token_example=None, *, tolerance=1e-6):
+def analyze_and_print_cross_step_insights(steps_records, same_token_example=None, *, tolerance=1e-6, show_details=True):
     """比较前两步相同位置前缀的各阶段张量，并另行讲解固定输入中的同词异位。
 
     KV Cache（Key-Value Cache）复用要求相同且位置对齐的前缀、eval 模式关闭
@@ -1135,13 +1138,19 @@ def analyze_and_print_cross_step_insights(steps_records, same_token_example=None
         print(f"  对比 Step {invariance['step_a']} (T={invariance['seq_len_a']}) 与 "
               f"Step {invariance['step_b']} (T={invariance['seq_len_b']}) 的前 "
               f"{invariance['prefix_len']} 个位置，容差 = {_fmt_diagnostic(tolerance)}:")
-        for check in checks:
-            verdict = "通过 ✓" if check["passed"] else "未通过"
-            print(f"   * {check['name']} : max|差值| = {_fmt_diagnostic(check['max_diff'])} ({verdict})")
+        passed_count = sum(check["passed"] for check in checks)
+        max_diff = max(check["max_diff"] for check in checks)
+        print(f"  实测检查通过 {passed_count}/{len(checks)} 项，最大绝对差值 {_fmt_diagnostic(max_diff)}。")
+        if show_details or passed_count < len(checks):
+            for check in checks:
+                if show_details or not check["passed"]:
+                    verdict = "通过 ✓" if check["passed"] else "未通过"
+                    print(f"   * {check['name']} : max|差值| = {_fmt_diagnostic(check['max_diff'])} ({verdict})")
         print(f"  [实测结论]: {invariance['reason']}。")
         if invariance["status"] == "verified":
-            print("  在 eval、相同输入前缀与相同位置编号下，因果掩码允许复用历史 K/V。")
-            print("  本例仍逐步重新计算整个窗口；窗口移动并重编号时需要重新检查缓存适用条件。")
+            print("  在 eval、相同输入前缀与相同位置编号下，KV Cache 可复用历史 K/V。")
+            if show_details:
+                print("  本例仍逐步重新计算整个窗口；窗口移动并重编号时需要重新检查缓存适用条件。")
 
     same = same_token_example if same_token_example is not None else {
         "available": False, "reason": "未提供独立的固定重复词输入",
@@ -1157,23 +1166,26 @@ def analyze_and_print_cross_step_insights(steps_records, same_token_example=None
         embeddings = record["embeddings"]
         print(f"  独立固定输入: {same['input_text']!r}，IDs = {same['input_ids']}")
         print(f"  对比 t{a} 与 t{b}，相同 Token ID={same['token_id']} ({same['token_str']!r})。")
-        print(f"   * 词嵌入是否相同: {same['token_embeddings_equal']}")
-        for position in (a, b):
-            print(f"   * tok_emb[t{position}]: {format_1d(embeddings['tok_embeds'][position])}")
-            print(f"   * pos_emb[Pos={position}]: {format_1d(embeddings['pos_embeds'][position])}")
-            print(f"   * x_emb[t{position}]: {format_1d(embeddings['x_emb'][position])}")
-        if record["blocks"]:
-            for head in record["blocks"][0]["att"]["heads"]:
-                for position in (a, b):
-                    print(f"   * Head {head['head_idx']} t{position} 注意力权重: "
-                          f"{format_1d(head['attn_weights'][position])}")
+        if show_details:
+            print(f"   * 词嵌入是否相同: {same['token_embeddings_equal']}")
+            for position in (a, b):
+                print(f"   * tok_emb[t{position}]: {format_1d(embeddings['tok_embeds'][position])}")
+                print(f"   * pos_emb[Pos={position}]: {format_1d(embeddings['pos_embeds'][position])}")
+                print(f"   * x_emb[t{position}]: {format_1d(embeddings['x_emb'][position])}")
+            if record["blocks"]:
+                for head in record["blocks"][0]["att"]["heads"]:
+                    for position in (a, b):
+                        print(f"   * Head {head['head_idx']} t{position} 注意力权重: "
+                              f"{format_1d(head['attn_weights'][position])}")
         for position, prediction in ((a, same["prediction_a"]), (b, same["prediction_b"])):
-            print(f"   * t{position} 最终 Logits: "
-                  f"{format_1d(record['output_stage']['logits_all'][position])}")
-            print(f"     实测 Argmax -> ID={prediction['id']} ({prediction['token']!r})")
+            if show_details:
+                print(f"   * t{position} 最终 Logits: "
+                      f"{format_1d(record['output_stage']['logits_all'][position])}")
+            print(f"   * t{position} 实测 Argmax → ID={prediction['id']} ({prediction['token']!r})")
         position_result = "相同" if same["position_embeddings_equal"] else "不同"
         output_result = "相同" if same["logits_equal"] else "不同"
         print(f"  [实测结论]: 位置嵌入{position_result}，最终 Logits {output_result}。")
-        print("  相同词嵌入会结合各自的位置向量和因果可见前缀；具体预测以上述实测值为准。")
+        if show_details:
+            print("  相同词嵌入会结合各自的位置向量和因果可见前缀；具体预测以上述实测值为准。")
     print("=" * 78)
     return {"invariance_checks": checks, "invariance": invariance, "same_token_diff_pos": same}

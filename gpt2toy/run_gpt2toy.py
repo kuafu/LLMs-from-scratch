@@ -1,9 +1,10 @@
 """运行完整 GPT 教学演示，保存终端日志并导出 JSON / Markdown / HTML。"""
 
 import argparse
+import io
 import os
 import sys
-from contextlib import redirect_stdout
+from contextlib import nullcontext, redirect_stdout
 
 import torch
 
@@ -16,6 +17,7 @@ from gpt2toy_diagnostics import (
     analyze_and_print_cross_step_insights,
     collect_and_print_model_info,
     collect_same_token_example,
+    print_generation_summary,
 )
 
 
@@ -64,42 +66,54 @@ def main(output_dir=None, *, config=None, vocab=None, start_context=START_CONTEX
     torch.manual_seed(seed)
     model = GPTModel(cfg)
     model.eval()  # 禁用 Dropout
+    debug = verbosity == "debug"
+    detailed = verbosity != "summary"
 
     # 1. 打印并收集模型架构、参数构成统计以及全部模块关键权重数据
     param_stats, weights_dict = collect_and_print_model_info(
         model, cfg, tokenizer,
-        print_weights=(verbosity == "debug"),
+        print_weights=debug,
         seed=seed,
         verbosity=verbosity,
+        verbose=detailed,
     )
 
     # 2. 准备输入文本与编码张量
     encoded = tokenizer.encode(start_context)
     input_ids = torch.tensor(encoded, dtype=torch.long).unsqueeze(0)
 
-    print("=" * 78)
-    print("                         [IN: 输入准备阶段]")
-    print("=" * 78)
-    print(f"  * 原始输入文本 (start_context) : \"{start_context}\"")
-    print(f"  * Tokenizer 编码序列 (IDs)     : {encoded}")
-    print(f"  * 逐词映射明细                 : " + ", ".join(f"'{tokenizer.int_to_str[i]}' -> {i}" for i in encoded))
-    print(f"  * 封装为 Batch 张量            : {input_ids.tolist()} | 形状: {tuple(input_ids.shape)} (B=1, T={len(encoded)})")
-    print("=" * 78)
+    if detailed:
+        print("=" * 78)
+        print("                         [IN: 输入准备阶段]")
+        print("=" * 78)
+        print(f"  * 原始输入文本 (start_context) : \"{start_context}\"")
+        print(f"  * Tokenizer 编码序列 (IDs)     : {encoded}")
+        print("  * 逐词映射明细                 : " + ", ".join(f"'{tokenizer.int_to_str[i]}' -> {i}" for i in encoded))
+        print(f"  * 封装为 Batch 张量            : {input_ids.tolist()} | 形状: {tuple(input_ids.shape)} (B=1, T={len(encoded)})")
+        print("=" * 78)
 
     # 3. 自回归生成循环 (同时展示模块数据流与每步关键张量/注意力权重数值，并录制快照)
     steps_records = []
-    trace = TeachingTrace(tokenizer, steps_records=steps_records, verbosity=verbosity)
-    out = generate_text_simple(
-        model=model,
-        generated_ids=input_ids,
-        max_new_tokens=max_new_tokens,
-        context_size=cfg["context_length"],
-        trace=trace,
-    )
+    trace = TeachingTrace(tokenizer, steps_records=steps_records, verbosity=verbosity, verbose=detailed)
+    # standard 先报预测概览，再打印同一次前向实际产生的计算日志。debug 按执行顺序直接输出。
+    trace_output = io.StringIO() if verbosity == "standard" else None
+    output_scope = redirect_stdout(trace_output) if trace_output is not None else nullcontext()
+    with output_scope:
+        out = generate_text_simple(
+            model=model,
+            generated_ids=input_ids,
+            max_new_tokens=max_new_tokens,
+            context_size=cfg["context_length"],
+            trace=trace,
+        )
+    if not debug:
+        print_generation_summary(steps_records, start_context=start_context, max_new_tokens=max_new_tokens)
+    if trace_output is not None:
+        sys.stdout.write(trace_output.getvalue())
 
     # 4. 固定重复词输入单独前向，不依赖随机生成的词。
     same_token_example = collect_same_token_example(model, tokenizer, repeated_context)
-    comparisons = analyze_and_print_cross_step_insights(steps_records, same_token_example)
+    comparisons = analyze_and_print_cross_step_insights(steps_records, same_token_example, show_details=detailed)
 
     decoded_text = tokenizer.decode(out.squeeze(0).tolist())
 
@@ -171,7 +185,7 @@ if __name__ == "__main__":
         "--verbosity",
         choices=["summary", "standard", "debug"],
         default="standard",
-        help="终端与 gpt2toy.txt 日志详略级别：summary（摘要）、standard（默认精简流）、debug（含逐行三位小数快照与全量权重）",
+        help="终端与 gpt2toy.txt 日志详略级别：summary（摘要）、standard（默认，分层推理与张量）、debug（全量矩阵与权重）",
     )
     parser.add_argument("--output-dir", default=None, help="输出目录（默认为脚本所在目录）")
     args = parser.parse_args()
