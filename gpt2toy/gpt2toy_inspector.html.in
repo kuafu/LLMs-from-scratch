@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT-2 Toy · 推理数据与逐项验算</title>
+<style>
+:root {
+  --ink: #142c40;
+  --muted: #506479;
+  --blue: #075f96;
+  --border: #d5e0e9;
+  --soft: #f3f7fa;
+  --green: #096f57;
+  --purple: #6b3eaa;
+  --mono: 'Cascadia Mono', Consolas, monospace;
+  font: 14px/1.55 "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: #f5f8fb;
+  scroll-padding-top: var(--offset, 100px);
+}
+* { box-sizing: border-box; }
+body { margin: auto; width: min(1400px, 96%); padding-bottom: 5rem; }
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, select {
+  background: white;
+  border: 1px solid var(--border);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  padding: .35rem .8rem;
+  border-radius: 6px;
+}
+button:hover, select:hover { border-color: var(--blue); }
+button[aria-pressed=true] { background: #095d89; color: white; border-color: #095d89; }
+h1, h2, h3, h4, p { margin: 0; }
+h1 { font-size: 1.65rem; letter-spacing: -.03em; }
+h2 { font-size: 1.14rem; }
+h3 { font-size: 1rem; color: var(--blue); }
+h4 { font-size: .95rem; margin: .6rem 0 .25rem; }
+small, .muted { color: var(--muted); }
+code, pre, .formula, .shape, .nums { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+header, .row, .tabs, .tools, .route, .split, .chips {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+header, .split { justify-content: space-between; }
+header { padding: 1.35rem .2rem 1rem; }
+header p { font-size: .92rem; margin-top: .15rem; }
+#controls {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: .6rem 0;
+  background: #f5f8fb;
+  border-bottom: 1px solid var(--border);
+  font-size: .91rem;
+}
+#controls .split + .split { margin-top: .5rem; }
+.chips button { background: transparent; border-color: transparent; }
+.chips button[aria-pressed=true] { background: #dcefff; color: #054a75; border-color: #78b8df; font-weight: 700; }
+.chips button.is-new { border-bottom: 2px solid var(--green); }
+.route { gap: .65rem; }
+.route a { font-weight: 600; }
+main { min-width: 0; }
+.intro, .stage, .panel {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-top: .9rem;
+}
+.intro, .panel { padding: 1rem 1.25rem; }
+.intro { border-left: 4px solid var(--blue); }
+.intro p + p, .panel p + p { margin-top: .4rem; }
+.intro strong, .positive { color: var(--green); }
+.stage > summary {
+  padding: .8rem 1.1rem;
+  font-weight: 700;
+  font-size: 1.08rem;
+}
+.stage[open] > summary { border-bottom: 1px solid var(--border); }
+.stage > summary .shape { float: right; font: .86rem/1.9 var(--mono); color: var(--muted); }
+.stage.attention > summary { color: var(--purple); }
+.stage.residual > summary { color: #a43949; }
+.stage:target, .unit:target, .located { outline: 2px solid #68b1d7; outline-offset: 2px; }
+.inside { padding: .8rem 1.1rem; }
+.unit { padding: .75rem 0; }
+.unit + .unit { border-top: 1px solid var(--border); margin-top: .5rem; }
+.inside > .split:first-child, .unit .split { margin-bottom: .4rem; }
+.split a { font-size: .88rem; }
+.formula { background: var(--soft); padding: .45rem .7rem; border-radius: 5px; margin: .5rem 0; overflow-wrap: anywhere; }
+summary { cursor: pointer; }
+summary:hover { color: var(--blue); }
+.more { margin-top: .4rem; }
+.more > summary { color: var(--blue); padding: .3rem 0; font-size: .93rem; font-weight: 600; }
+.more[open] { padding-bottom: .45rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .88rem; padding: 1rem; background: #132d41; color: #ecf5fc; border-radius: 6px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 485px), 1fr)); gap: .6rem 1.2rem; }
+.grid > *, .tensor { min-width: 0; }
+.precise .grid { grid-template-columns: minmax(0, 1fr); }
+.precise td { overflow-wrap: anywhere; }
+.table-wrap { overflow-x: auto; margin: .35rem 0; }
+table { width: 100%; border-collapse: collapse; font-size: .89rem; font-variant-numeric: tabular-nums; }
+th, td { padding: .32rem .55rem; border: 1px solid var(--border); text-align: right; }
+th { background: var(--soft); font-weight: 600; }
+td { font-family: var(--mono); }
+td:first-child, th:first-child { text-align: left; }
+td:first-child { font-family: inherit; }
+td.expr { text-align: left; overflow-wrap: anywhere; }
+tr.focus > * { background-color: #e3f2ff; color: #094e80; font-weight: 600; }
+tr.focus > td:first-child { box-shadow: inset 3px 0 #2175a5; }
+.path td:nth-child(2) { text-align: left; }
+.path a { font-weight: 600; }
+.path td:last-child { color: var(--muted); font-family: inherit; }
+.overview > summary { font-size: 1rem; }
+.overview[open] { margin-top: .8rem; }
+.overview table { margin-top: .35rem; }
+.intro .overview tr.winner td:last-child { color: var(--green); }
+tr.winner > * { background-color: #def5ec; color: #086544; font-weight: 700; }
+tr.new > * { border-top: 2px solid #269b7a; }
+td.fresh { border-left: 2px solid #269b7a; }
+td.mask { background: #edf1f5; color: #657384; }
+td[data-tip] { cursor: help; }
+td[data-tip]:hover { outline: 2px solid #ca781a; }
+#tooltip { white-space: pre-wrap; position: fixed; z-index: 10; pointer-events: none; max-width: min(470px, 92vw); padding: .7rem; color: white; background: #102b43; font: .9rem/1.5 var(--mono); border-radius: 6px; }
+.bar { display: block; background: #e4ebf3; border-radius: 2px; height: .65rem; }
+.bar i { display: block; height: 100%; background: #408eb8; }
+.winner i { background: var(--green); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; margin: .4rem 0; font-size: .9rem; color: var(--muted); }
+.matrices h4 { color: var(--purple); }
+@media (max-width: 900px) {
+  #controls { position: static; }
+  .inside, .intro, .panel { padding: .7rem; }
+  .stage > summary .shape { float: none; display: block; }
+  .route { gap: .5rem; }
+  th, td { padding: .3rem; }
+}
+@media screen and (max-width: 600px) {
+  th, td { padding: .26rem .18rem; font-size: .84rem; }
+  th, td:first-child { overflow-wrap: anywhere; }
+  button { padding: .32rem .48rem; }
+}
+@page { size: A4 portrait; margin: 10mm; }
+@media print {
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  :root { font-size: 8.5pt; line-height: 1.35; background: white; }
+  body { width: 100%; padding: 0; }
+  #controls, #tooltip, button, .screen, .split a, header a, .more:not([open]) { display: none !important; }
+  header { padding: 0 0 .5rem; }
+  .inside, .intro, .panel, .stage > summary { padding: .5rem .65rem; }
+  .stage, .panel, .intro { margin-top: .5rem; }
+  .unit { padding: .4rem 0; }
+  .grid { display: block; }
+  .matrices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
+  .table-wrap { overflow: visible; }
+  th, td { padding: 2px 3px; overflow-wrap: anywhere; }
+  table { font-size: 7.5pt; }
+  .tensor, .intro, tr, .formula, .matrices > div { break-inside: avoid; }
+  summary, h2, h3, h4, thead, .split { break-after: avoid; }
+  .stage:not(:has(.more[open])) { break-inside: avoid; }
+  .stage.attention { break-inside: auto; }
+  .stage.attention .unit:not(:has(.more[open])) { break-inside: avoid; }
+  .weight-group { break-inside: avoid; }
+  .stage > summary .shape { float: none; margin-left: .75rem; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>GPT-2 Toy · 推理追踪</h1><p id="config" class="muted"></p></div>
+  <a id="overview" href="diagrams/gpt2toy-architecture.html">查看整体架构 ↗</a>
+</header>
+<nav id="controls" aria-label="推理视图"></nav>
+<main id="view-container"></main>
+<div id="tooltip" hidden></div>
+<script>
+const TRACE = __TRACE_JSON__;
+const SOURCES = __MODEL_SOURCE__;
+const cfg = TRACE.config;
+const weights = TRACE.weights;
+const params = new URLSearchParams(location.search);
+const controls = document.getElementById("controls");
+const main = document.getElementById("view-container");
+const compact = matchMedia("screen and (max-width: 600px)");
+const selectedStep = TRACE.steps.find(s => s.step_num === Number(params.get("step")));
+let step = selectedStep || TRACE.steps[0];
+let view = ["weights", "compare"].includes(params.get("view")) ? params.get("view") : "step";
+let token = step ? step.seq_len - 1 : 0;
+const requestedToken = Number(params.get("token"));
+if (step && params.has("token") && Number.isInteger(requestedToken) && requestedToken >= 0 && requestedToken < step.seq_len) {
+  token = requestedToken;
+}
+let precise = false;
+let full = false;
+const inv = TRACE.comparisons?.invariance || {};
+const checks = TRACE.comparisons?.invariance_checks || [];
+const verified = inv.status === "verified" && checks.length > 0 &&
+  checks.every(c => c.passed === true && Number(c.max_diff) <= inv.tolerance);
+
+function esc(value) {
+  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+}
+
+function fmt(value) {
+  if (value === "-Infinity") return "−∞";
+  if (value === "Infinity") return "+∞";
+  if (typeof value !== "number" || precise) return esc(value);
+  const fixed = value.toFixed(3);
+  return fixed === "-0.000" ? "0.000" : fixed;
+}
+
+function diagnostic(value) {
+  return !precise && value !== 0 && Math.abs(value) < .001 ? value.toExponential(3) : fmt(value);
+}
+
+function vec(row) {
+  return "[" + row.map(fmt).join(", ") + "]";
+}
+
+function term(x) {
+  return x < 0 ? "("+fmt(x)+")" : fmt(x);
+}
+
+function dot(inputs, row, bias) {
+  const terms = inputs.map((x,i) => `${term(x)} × ${term(row[i])}`);
+  if (bias != null) terms.push(term(bias));
+  return terms.join(" + ");
+}
+
+function fold(title, content, type="") {
+  return `<details class="more ${type}"><summary>${title}</summary>${content}</details>`;
+}
+
+function source(name) {
+  return fold(`Python 源码 · ${name}`, `<pre>${esc(SOURCES[name])}</pre>`, "source");
+}
+
+function formula(text) {
+  return `<div class="formula">${text}</div>`;
+}
+
+function table(headers, rows, className="") {
+  return `<div class="table-wrap"><table class="${className}"><thead><tr>${headers.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
+
+function row(cells, cls="") {
+  return `<tr class="${cls}">${cells.map(c => `<td>${c}</td>`).join("")}</tr>`;
+}
+
+function grid(items, cls="") {
+  return `<div class="grid ${cls}">${items.join("")}</div>`;
+}
+
+function prefixLength() {
+  return verified && step?.step_num === inv.step_b ? inv.prefix_len : 0;
+}
+
+function marker(t) {
+  const boundary = prefixLength();
+  return [t === token ? "focus" : "", boundary && t === boundary ? "new" : ""].join(" ");
+}
+
+function names() {
+  return step.input_tokens.map((word,t) => `t${t} · ${esc(word)}`);
+}
+
+// Keep each printed band at eight dimensions, including the full FFN.
+function matrix(title, data, labels, focus=-1, prefix="d", tips=null, sequenceRows=false) {
+  let body = "";
+  const band = precise || compact.matches ? 4 : 8;
+  for (let offset = 0; offset < data[0].length; offset += band) {
+    const headers = data[0].slice(offset, offset + band).map((_,i) => prefix + (offset+i));
+    const rows = data.map((values,i) => {
+      const cells = values.slice(offset, offset + band).map((v,j) => {
+        const tip = tips ? ` data-tip="${esc(tips(i,offset+j))}"` : "";
+        return `<td${tip}>${fmt(v)}</td>`;
+      });
+      const cls = sequenceRows
+        ? marker(i) : (i === focus ? "focus" : "");
+      return `<tr class="${cls}"><td>${labels[i]}</td>${cells.join("")}</tr>`;
+    });
+    body += table(["", ...headers], rows);
+  }
+  return `<div class="tensor">${title ? `<h4>${title}</h4>` : ""}${body}</div>`;
+}
+
+function sequence(title,data,tips=null) {
+  return `<div class="sequence">${matrix(title,data,names(),token,"d",tips,true)}</div>`;
+}
+
+function vectors(pairs, tips=null) {
+  return matrix("",pairs.map(p=>p[1]),pairs.map(p=>p[0]),pairs.length-1,"d",tips);
+}
+
+function architecture(stage) {
+  return `diagrams/gpt2toy-architecture.html?step=${step?.step_num || 1}&amp;token=${token}&amp;stage=${stage}`;
+}
+
+function stage(id, title, shape, note, content, cls="") {
+  const key = id.split("-")[0];
+  return `<details class="stage ${cls}" id="${id}" open>
+    <summary>${title}<span class="shape">${shape}</span></summary>
+    <div class="inside"><div class="split"><p>${note}</p><a href="${architecture(key)}">架构位置 ↗</a></div>
+    ${content}</div></details>`;
+}
+
+function unit(id,title,content) {
+  const link = id ? `<a href="${architecture(id.split("-")[0])}">架构位置 ↗</a>` : "";
+  return `<div class="unit" id="${id}"><div class="split"><h3>${title}</h3>${link}</div>${content}</div>`;
+}
+
+function dims(d) {
+  return `[1, ${step.seq_len}, ${d}]`;
+}
+
+function linearCheck(label, inputs, weight, bias, output) {
+  const rows = output.map((value,d) =>
+    `<tr><td>${label}[${d}]</td><td class="expr">${dot(inputs,weight[d],bias?.[d])}</td><td>≈ ${fmt(value)}</td></tr>`);
+  return table(["输出",bias ? "输入 × 权重行 + 偏置" : "输入 × 权重行","实测"],rows);
+}
+
+function parameter(title, values, labels=null, focus=-1, heads=false) {
+  if (!values) return "";
+  const isVector = !Array.isArray(values[0]);
+  const data = isVector ? [values] : values;
+  const size = data.length * data[0].length;
+  const axes = labels || data.map((_,d) => {
+    if (isVector) return title;
+    return heads ? `out${d} · H${Math.floor(d/cfg.head_dim)} d${d%cfg.head_dim}` : `out${d}`;
+  });
+  const shape = isVector ? values.length : `${data.length} × ${data[0].length}`;
+  return `<div data-params="${size}">${matrix(`${title} · [${shape}] · ${size} 个参数`,data,axes,focus,isVector || labels ? "d" : "in")}</div>`;
+}
+
+function linearParams(name, weight, bias, heads=false) {
+  return parameter(name+".weight",weight,null,-1,heads) + parameter(name+".bias",bias);
+}
+
+function vocabLabels() {
+  return TRACE.vocab.map(v => `ID ${v.id} · ${esc(v.token)}`);
+}
+
+function embeddingParams() {
+  return grid([parameter("tok_emb.weight",weights.tok_emb_weight,vocabLabels(),step?.input_ids[token]),
+    parameter("pos_emb.weight",weights.pos_emb_weight,weights.pos_emb_weight.map((_,i)=>"Pos "+i),token)]);
+}
+
+function normParams(scale,shift) {
+  return grid([parameter("γ · scale",scale),parameter("β · shift",shift)]);
+}
+
+function embedding() {
+  const e = step.embeddings;
+  const id = step.input_ids[token];
+  const tip = (t,d) => `t${t} · d${d}  tok[${step.input_ids[t]}] + pos[${t}]\n${fmt(e.tok_embeds[t][d])} + ${term(e.pos_embeds[t][d])} ≈ ${fmt(e.x_emb[t][d])}`;
+  return stage("embedding","词嵌入与位置嵌入",`[1, ${step.seq_len}] → ${dims(cfg.emb_dim)}`,
+    "用词表 ID 和窗口内的位置分别查表。两个向量逐项相加，得到残差流的起点。",
+    vectors([[`tok[${id}]`,e.tok_embeds[token]],[`pos[${token}]`,e.pos_embeds[token]],["x = tok + pos",e.x_emb[token]]],
+      (_,d)=>tip(token,d)) +
+    fold("逐项验算与 Dropout 输出",formula(e.x_emb[token].map((_,d)=>tip(token,d)).join("<br>")) +
+      formula(`drop_emb(x) ≈ ${vec(e.x_after_drop[token])} · ${step.training ? "训练模式" : "推理模式，Dropout 关闭"}`)) +
+    fold("查表权重",embeddingParams()) +
+    fold("查看所有位置",grid([sequence("词嵌入",e.tok_embeds),sequence("位置嵌入",e.pos_embeds),
+      sequence("融合结果",e.x_emb,tip),sequence("drop_emb 输出",e.x_after_drop)])) + source("GPTModel"));
+}
+
+function normalization(id,title,n,scale,shift) {
+  const x = n.in[token];
+  const tip = (t,d) => `(${fmt(n.in[t][d])} − ${term(n.mean[t])}) / ${fmt(n.std[t])} × ${term(scale[d])} + ${term(shift[d])} ≈ ${fmt(n.out[t][d])}`;
+  const stats = t => [fmt(n.mean[t]),fmt(n.var[t]),fmt(n.std[t]),diagnostic(n.post_mean[t]),fmt(n.post_var[t])];
+  const computation = formula(`μ = (${x.map(term).join(" + ")}) / ${x.length} ≈ ${fmt(n.mean[token])}<br>
+    σ² = Σ(xᵢ − μ)² / ${x.length} ≈ ${fmt(n.var[token])}　　
+    s = √(σ² + ${diagnostic(n.eps)}) ≈ ${fmt(n.std[token])}`) +
+    vectors([["(x − μ) / s",n.norm_raw[token]],["γ",scale],["β",shift],["γ × 标准化值 + β",n.out[token]]]) +
+    formula(x.map((_,d)=>`d${d}　${tip(token,d)}`).join("<br>"));
+  return stage(id,title,dims(x.length),"在同一位置的特征维上求均值和总体方差，再按维度缩放、平移。",
+    formula(`μ ≈ ${fmt(n.mean[token])}　 σ² ≈ ${fmt(n.var[token])}　 s = √(σ² + ε) ≈ ${fmt(n.std[token])}　 y = γ × (x − μ) / s + β`) +
+    vectors([["输入 x",x],["输出 y",n.out[token]]],(_,d)=>tip(token,d)) +
+    fold("逐项验算与 γ、β",computation) +
+    fold("查看所有位置与归一化后统计",table(["位置","μ","σ²","s","输出均值","输出方差"],names().map((name,i)=>row([name,...stats(i)],marker(i)))) +
+      grid([sequence("输入",n.in),sequence("标准化值",n.norm_raw),sequence("输出",n.out,tip)])) +
+    source("LayerNorm"));
+}
+
+function residual(id,title,r,skip,branch) {
+  const tip = (t,d) => `${fmt(r.shortcut[t][d])} + ${term(r.sublayer_out[t][d])} ≈ ${fmt(r.out[t][d])}`;
+  return stage(id,title,dims(cfg.emb_dim),`旁路保留 ${skip}，加上 ${branch} 经 drop_shortcut 后的增量。`,
+    vectors([[skip,r.shortcut[token]],["＋ "+branch,r.sublayer_out[token]],["残差输出",r.out[token]]],(_,d)=>tip(token,d)) +
+    fold("逐项验算",formula(r.out[token].map((_,d)=>`d${d}　${tip(token,d)}`).join("<br>"))) +
+    fold("查看所有位置",grid([sequence(skip,r.shortcut),sequence(branch,r.sublayer_out),sequence("残差输出",r.out,tip)])) +
+    source("TransformerBlock"),"residual");
+}
+
+const projections = [["Q","W_query","q"],["K","W_key","k"],["V","W_value","v"]];
+
+function qkvParams(w) {
+  return grid(projections.map(([,key])=>`<div>${linearParams(key,w[key],w[key+"_bias"],true)}</div>`));
+}
+
+function headMatrix(head, values, title, probability=false) {
+  const rows = values.map((valuesRow,i) => {
+    const cells = valuesRow.map((v,j) => {
+      const tip = `Q t${i} · K t${j}\n${dot(head.q[i],head.k[j])} ≈ ${fmt(head.raw_scores[i][j])}\n遮罩后 ${head.mask_bool[i][j] ? "−∞" : fmt(head.raw_scores[i][j])} → 缩放 ${fmt(head.masked_scores[i][j])} → 权重 ${fmt(head.attn_weights[i][j])}`;
+      const cls = [v === "-Infinity" ? "mask" : "",prefixLength() && j === prefixLength() ? "fresh" : ""].join(" ");
+      const opacity = probability ? v*.46 : Math.min(.38,Math.abs(v)*.32);
+      const color = v < 0 ? "211,68,71" : "15,151,132";
+      const style = typeof v === "number" ? `background-color:rgba(${color},${opacity})` : "";
+      return `<td class="${cls}" style="${style}" data-tip="${esc(tip)}">${fmt(v)}</td>`;
+    });
+    return `<tr class="${marker(i)}"><td>t${i}</td>${cells.join("")}</tr>`;
+  });
+  return `<div><h4>${title}</h4>${table(["Q ↓　K →",...values.map((_,i)=>"t"+i)],rows)}</div>`;
+}
+
+function softmaxCheck(logits,probs,labels) {
+  const largest = Math.max(...logits.map(Number));
+  const terms = logits.map(v=>Math.exp(Number(v)-largest));
+  const sum = terms.reduce((a,b)=>a+b,0);
+  return formula(`m = max(z) ≈ ${fmt(largest)}　 S = Σ exp(z − m) ≈ ${fmt(sum)}　 pᵢ = exp(zᵢ − m) / S`) +
+    table(["位置 / 候选","z","exp(z − m)","概率"],labels.map((name,i)=>row([name,fmt(logits[i]),diagnostic(terms[i]),fmt(probs[i])])));
+}
+
+function maskedDots(head) {
+  return head.raw_scores.map((r,i)=>r.map((v,j)=>head.mask_bool[i][j] ? "-Infinity" : v));
+}
+
+function evolve(head,h) {
+  const masked = maskedDots(head);
+  const query = head.q[token];
+  const raw = head.raw_scores[token];
+  const scaled = head.masked_scores[token];
+  const probs = head.attn_weights[token];
+  const rows = raw.map((v,j)=>row([names()[j],fmt(v),fmt(masked[token][j]),fmt(scaled[j]),fmt(probs[j])],
+    prefixLength() && j === prefixLength() ? "new" : ""));
+  const evolution = table(["Key","Q · K","遮罩后","÷ √"+cfg.head_dim,"权重"],rows);
+  const scalar = table(["Key","Q · K","点积"],raw.map((v,j)=>row([names()[j],dot(query,head.k[j]),fmt(v)]))) +
+    softmaxCheck(scaled,probs,names());
+  return `<div><h4>Head ${h} · Query t${token}</h4>${evolution}
+    ${fold("展开点积与 Softmax 分母",scalar)}</div>`;
+}
+
+function matrices(head,h) {
+  const masked = maskedDots(head);
+  return `<h4>Head ${h} · ${step.seq_len} × ${step.seq_len}</h4>` +
+    grid([headMatrix(head,head.raw_scores,"① QKᵀ"),headMatrix(head,masked,"② 未来位置填 −∞"),
+      headMatrix(head,head.masked_scores,"③ 除以 √"+cfg.head_dim),headMatrix(head,head.attn_weights,"④ 沿行 Softmax",true)],"matrices");
+}
+
+function attention(b,w,suffix) {
+  const att = b.att;
+  const heads = att.heads;
+  const input = b.norm1.out[token];
+  const qkv = projections.map(([label,,key])=>[label,att[key+"_merged"][token]]);
+  const qkvCalc = projections.map(([label,key,k]) =>
+    linearCheck(label,input,w[key],w[key+"_bias"],att[k+"_merged"][token])).join("");
+  const splitRows = heads.map((head,h)=>row([`H${h} · d${h*cfg.head_dim}…d${(h+1)*cfg.head_dim-1}`,
+    vec(head.q[token]),vec(head.k[token]),vec(head.v[token])]));
+  const weighted = heads.map((head,h) => {
+    const a = head.attn_weights[token];
+    const rows = names().map((name,j)=>row([name,fmt(a[j]),vec(head.v[j]),vec(head.v[j].map(x=>x*a[j]))],marker(j)));
+    const sums = head.context_head[token].map((answer,d)=>`d${d}　${dot(a,head.v.map(v=>v[d]))} ≈ ${fmt(answer)}`);
+    return `<div><h4>Head ${h}</h4>` + table(["来源","权重 A","V","A × V"],rows) + formula(sums.join("<br>")) + "</div>";
+  });
+  const output = att.out_proj_out[token];
+  const merged = att.context_merged[token];
+  const boundary = prefixLength();
+  const overview = unit("qkv"+suffix,"① 投影 · 同一输入产生三组向量",
+    formula("Q、K、V 分别计算 X × Wᵀ"+(w.W_query_bias ? " + b" : "，本例无偏置")) +
+    vectors([["norm1",input],...qkv]) + fold("逐维验算 Q、K、V",qkvCalc) +
+    fold("投影权重",qkvParams(w)) +
+    fold("查看所有位置",grid(projections.map(([label,,key])=>sequence(label,att[key+"_merged"]))))) +
+    unit("split"+suffix,"② 拆头 · 每个头读取连续的特征列",
+      formula(`view [1, ${step.seq_len}, ${heads.length}, ${cfg.head_dim}] → transpose(1, 2) → [1, ${heads.length}, ${step.seq_len}, ${cfg.head_dim}]`) +
+      table(["输出列","Query","Key","Value"],splitRows) +
+      fold("查看拆头后的所有位置",grid(heads.flatMap((head,h)=>projections.map(([label,,k])=>sequence(`H${h} · ${label}`,head[k]))))));
+  const scores = unit("scores"+suffix,"③ 点积 → ④ 因果遮罩 → ⑤ 缩放",
+    `<p>每行代表一个 Query。第 i 行只能看到 t0 至 ti，未来的 Key 在求概率前已被屏蔽。</p>` +
+    formula(`Z = mask(QKᵀ) / √${cfg.head_dim}　·　遮罩缓冲区 ${w.causal_mask.length} × ${w.causal_mask.length}，本步取左上 ${step.seq_len} × ${step.seq_len}`) +
+    fold("查看因果遮罩 · 1 表示屏蔽",matrix("缓冲区",w.causal_mask,w.causal_mask.map((_,i)=>"t"+i),token,"t") +
+      matrix("实际切片",heads[0].mask_bool.map(r=>r.map(Number)),names(),token,"t"))) +
+    unit("softmax"+suffix,"⑥ 沿 Key 轴做 Softmax，得到每个来源的权重",
+      `<p>每个头独立归一化。除以 √${cfg.head_dim} 可以控制点积尺度，推理时注意力 Dropout 关闭。</p>` +
+      grid(heads.map(evolve)) +
+      fold("查看全部 Query × Key 矩阵",`<p class="legend">${names().join("　")}${boundary ? "　绿色分界线标出新增行和列" : ""}</p>` + heads.map(matrices).join(""),"all-matrices"));
+  const context = unit("context"+suffix,"⑦ 按权重汇总每个位置的 Value",
+    vectors(heads.map((head,h)=>["Head "+h+" · A @ V",head.context_head[token]])) +
+    fold("按来源查看每一项贡献",grid(weighted)) +
+    fold("查看所有位置的聚合结果",grid(heads.map((head,h)=>sequence("Head "+h,head.context_head))))) +
+    unit("projection"+suffix,"⑧ 拼接各头，再投影回残差流",
+      formula("transpose → contiguous → view　·　att_out = concat × W_outᵀ + b_out") +
+      vectors([["Concat",merged],["att_out",output]]) +
+      fold("逐维验算输出投影",linearCheck("out",merged,w.out_proj_weight,w.out_proj_bias,output)) +
+      fold("输出投影权重及偏置",linearParams("out_proj",w.out_proj_weight,w.out_proj_bias)) +
+      fold("查看所有位置",grid([sequence("拼接",att.context_merged),sequence("输出",att.out_proj_out)])));
+  return stage("attention"+suffix,"多头自注意力",`${dims(cfg.emb_dim)} → ${heads.length} 头 × ${cfg.head_dim} 维 → ${dims(cfg.emb_dim)}`,
+    "Query 表达当前位置的需求，Key 用于匹配，Value 提供要汇入的信息。",overview+scores+context+source("MultiHeadAttention"),"attention");
+}
+
+function feedForward(b,w,suffix) {
+  const input = b.norm2.out[token];
+  const ff = b.ffn;
+  const h = ff.fc1_out[token];
+  const g = ff.gelu_out[token];
+  const out = ff.fc2_out[token];
+  const gelu = h.map((x,i)=>row(["d"+i,fmt(x),fmt(Math.tanh(Math.sqrt(2/Math.PI)*(x+.044715*x**3))),fmt(g[i])]));
+  return stage("ffn"+suffix,"逐位置前馈网络 · FFN",`${dims(input.length)} → ${dims(h.length)} → ${dims(out.length)}`,
+    "每个位置独立使用同一组权重。先扩展特征，再施加非线性，最后投影回原维度。",
+    unit("fc1"+suffix,"Linear 1 · 升维",formula(`h = ${vec(input)} × W₁ᵀ + b₁`) +
+      fold("逐维验算升维",linearCheck("h",input,w.ff_fc1_weight,w.ff_fc1_bias,h)) +
+      fold("升维权重及偏置",linearParams("fc1",w.ff_fc1_weight,w.ff_fc1_bias))) +
+    unit("gelu"+suffix,"GELU · 对齐查看全部激活值",
+      vectors([["h",h],["GELU(h)",g]]) +
+      fold("逐元素验算 GELU",formula("u = √(2/π) × (h + 0.044715 × h³)　·　GELU(h) = h × (1 + tanh(u)) / 2") +
+        table(["维度","h","tanh(u)","GELU(h)"],gelu)) + source("GELU")) +
+    unit("fc2"+suffix,"Linear 2 · 降维",formula(`ff_out = GELU(h) × W₂ᵀ + b₂ ≈ ${vec(out)}`) +
+      fold(`逐维验算 · 每个输出的 ${h.length} 项贡献与偏置`,
+        matrix("各维贡献 · GELU(h)[i] × W₂[out, i]",w.ff_fc2_weight.map(r=>r.map((v,i)=>v*g[i])),out.map((_,i)=>"out"+i)) +
+        linearCheck("ff_out",g,w.ff_fc2_weight,w.ff_fc2_bias,out)) +
+      fold("降维权重及偏置",linearParams("fc2",w.ff_fc2_weight,w.ff_fc2_bias))) +
+    fold("查看所有位置的完整 FFN",sequence("Linear 1",ff.fc1_out)+sequence("GELU",ff.gelu_out)+sequence("Linear 2",ff.fc2_out)) +
+    source("FeedForward"));
+}
+
+function blockView(b,i) {
+  const w = weights.blocks[i];
+  const suffix = i ? "-"+i : "";
+  return `<div id="block${suffix}">` +
+    (step.blocks.length > 1 ? `<h2>TransformerBlock ${i}</h2>` : "") +
+    normalization("norm1"+suffix,"前置归一化 · norm1",b.norm1,w.norm1_scale,w.norm1_shift) +
+    attention(b,w,suffix) + residual("res1"+suffix,"残差相加 ①",b.res1,"Block 输入","注意力输出") +
+    normalization("norm2"+suffix,"前置归一化 · norm2",b.norm2,w.norm2_scale,w.norm2_shift) +
+    feedForward(b,w,suffix) + residual("res2"+suffix,"残差相加 ②",b.res2,"残差 ①","FFN 输出") + "</div>";
+}
+
+function distribution(logits,probs,selected) {
+  return table(["候选词","Logit","概率","概率分布","选择"],TRACE.vocab.map(({id,token:word}) => {
+    const pct = probs[id]*100;
+    return row([`ID ${id} · ${esc(word)}`,fmt(logits[id]),fmt(pct)+"%",
+      `<span class="bar"><i style="width:${pct}%"></i></span>`,id===selected ? "Argmax" : ""],id===selected ? "winner" : "");
+  }));
+}
+
+function outputView() {
+  const o = step.output_stage;
+  const p = step.prediction;
+  const last = step.seq_len-1;
+  const logits = o.logits_all[token];
+  const probs = o.probs_all[token];
+  const labels = vocabLabels();
+  const band = compact.matches ? 3 : labels.length;
+  let all = "";
+  for (let start = 0; start < labels.length; start += band) {
+    const rows = names().map((name,i) => row([name,...o.logits_all[i].slice(start,start+band).map((v,j) =>
+      `<span data-tip="${labels[start+j]} · t${i}">${fmt(v)}<br>${fmt(o.probs_all[i][start+j]*100)}%</span>`)],marker(i)));
+    all += table(["位置",...labels.slice(start,start+band)],rows);
+  }
+  return normalization("final","最终归一化 · final_norm",o.final_norm,weights.final_norm_scale,weights.final_norm_shift) +
+    stage("logits","词表投影 · LM Head",`${dims(cfg.emb_dim)} → ${dims(logits.length)}`,
+      `当前位置 t${token} 的隐藏向量与每个词表权重行做点积，得到词表得分。`,
+      formula(`logits[t${token}] = ${vec(o.final_norm.out[token])} × W_vocabᵀ`) +
+      distribution(logits,probs,token===last ? p.next_token_id : null) +
+      fold("逐词验算 Logits 与概率",linearCheck("ID",o.final_norm.out[token],weights.out_head_weight,null,logits) +
+        softmaxCheck(logits,probs,vocabLabels())) +
+      fold("查看 LM Head 权重",parameter("out_head.weight",weights.out_head_weight,vocabLabels(),token===last ? p.next_token_id : -1)) +
+      fold("查看所有位置的 Logits 和概率",all,"sequence-table") + source("GPTModel")) +
+    stage("decision","贪婪解码与追加",`[1, ${logits.length}] → [1, 1]`,
+      `生成只取末尾 t${last} 的最大 Logit。Softmax 概率帮助比较候选词，选择直接使用 Logits。`,
+      (token!==last ? distribution(p.logits_last,p.probs_last,p.next_token_id) : "") +
+      formula(`argmax(${vec(p.logits_last)}) → ID ${p.next_token_id} · ${esc(p.next_token_str)}　 (${fmt(p.probs_last[p.next_token_id]*100)}%)`) +
+      `<p>追加后　<code>[${p.updated_ids.join(", ")}]</code>　<strong>${esc(p.updated_text)}</strong></p>
+       <p>循环固定生成 ${TRACE.steps.length} 步，遇到 <code>&lt;|endoftext|&gt;</code> 也继续到设定步数。</p>` +
+      (stepIndex()+1<TRACE.steps.length ? `<button data-step="${stepIndex()+1}">将新序列送入下一步 →</button>` : "") +
+      source("generate_text_simple"));
+}
+
+function tokenPath() {
+  const rows = [];
+  function add(stageId,label,values,note) {
+    rows.push(row([`<a href="#${stageId}">${label}</a>`,vec(values[token]),note]));
+  }
+  add("embedding","嵌入",step.embeddings.x_emb,"词表向量 + 位置向量");
+  step.blocks.forEach((b,i)=>{
+    const suffix = i ? "-"+i : "";
+    const label = step.blocks.length > 1 ? `B${i} · ` : "";
+    add("norm1"+suffix,label+"LN1",b.norm1.out,"归一化");
+    add("attention"+suffix,"多头注意力",b.att.out_proj_out,"汇入可见位置的信息");
+    add("res1"+suffix,"残差 ①",b.res1.out,"加回块输入");
+    add("norm2"+suffix,"LN2",b.norm2.out,"归一化");
+    add("ffn"+suffix,"FFN",b.ffn.fc2_out,"逐位置变换");
+    add("res2"+suffix,"残差 ②",b.res2.out,"加回残差 ①");
+  });
+  add("final","最终 LN",step.output_stage.final_norm.out,"进入词表投影");
+  add("logits","Logits",step.output_stage.logits_all,token===step.seq_len-1 ? "用于本步预测" : "本步只读取末尾位置");
+  return fold(`沿 t${token} 查看各阶段输出`,table(["跳转到阶段","输出向量","作用"],rows,"path"),"overview");
+}
+
+function deltaView(prefix) {
+  const previous = TRACE.steps.find(s => s.step_num === inv.step_a);
+  if (!previous || !step.blocks.length) return "";
+  const comparison = step.blocks.map((block,index) => {
+    const oldHeads = previous.blocks[index].att.heads;
+    const items = block.att.heads.map((head,h) => {
+      const rows = head.attn_weights.map((r,i) => {
+        const cells = r.map((v,j) => {
+          const old = i<prefix && j<prefix ? oldHeads[h].attn_weights[i][j] : null;
+          const label = old == null ? fmt(v) : `${fmt(old)} → ${fmt(v)}`;
+          return `<td class="${j===prefix ? "fresh" : ""}">${label}</td>`;
+        });
+        return `<tr class="${marker(i)}"><td>t${i}</td>${cells.join("")}</tr>`;
+      });
+      return `<div><h4>Block ${index} · Head ${h}</h4>` + table(["Q ↓　K →",...names().map((_,i)=>"t"+i)],rows) + "</div>";
+    });
+    return grid(items);
+  });
+  return fold("对照新增的注意力行与列",`<p>历史区域按 Step ${previous.step_num} → Step ${step.step_num} 并列显示。新增列中历史 Query 对未来词元的权重为零，新增行显示新词元能看到的来源。</p>` + comparison.join(""));
+}
+
+function renderStepView() {
+  if (!step) return '<section class="intro">本次生成 0 步，输入即为最终序列。</section>';
+  const prefix = prefixLength();
+  const p = step.prediction;
+  const prev = TRACE.steps[stepIndex()-1];
+  let delta = "";
+  if (prefix) {
+    delta = `<p>前 ${prefix} 个位置通过 ${checks.length} 项前缀检查，本步重新计算整个窗口。绿色边界标出新增的行与列。
+      <button data-token="${prefix}">追踪新增 t${prefix}</button> <button data-view="compare">对照 K/V</button></p>` + deltaView(prefix);
+  } else if (prev && !prefix) {
+    delta = "<p>此步没有通过验证的可复用前缀，展示完整窗口。</p>";
+  }
+  return `<section class="intro"><div class="split">
+    <h2>Step ${step.step_num}　${esc(step.input_text)}　→　<strong>${esc(p.next_token_str)}</strong></h2>
+    <span>追踪 t${token} · ${esc(step.input_tokens[token])} · ID ${step.input_ids[token]}</span></div>
+    <p>${step.context_start ? esc(step.full_text)+" → " : ""}窗口取末尾至多 ${cfg.context_length} 个词元　<code>[${step.input_ids.join(", ")}]</code>　B = 1，T = ${step.seq_len}</p>
+    ${delta}<p class="muted">${precise ? "显示记录值，派生项按公式计算。" : "显示三位小数，验算使用未舍入的记录值，末位可能有差异。"} 序列矩阵中蓝色行对应追踪位置。</p>
+    ${tokenPath()}</section>` +
+    embedding() + step.blocks.map(blockView).join("") + outputView();
+}
+
+function weightGroup(title,content) {
+  return `<section class="panel weight-group"><h2>${title}</h2>${content}</section>`;
+}
+
+function renderWeightsView() {
+  const blocks = weights.blocks.map((w,i) => {
+    const prefix = `Block ${i} · `;
+    return weightGroup(prefix+"norm1",normParams(w.norm1_scale,w.norm1_shift)) +
+      weightGroup(prefix+"Q / K / V 投影",qkvParams(w)) +
+      weightGroup(prefix+"多头输出投影",linearParams("out_proj",w.out_proj_weight,w.out_proj_bias)) +
+      weightGroup(prefix+"norm2",normParams(w.norm2_scale,w.norm2_shift)) +
+      weightGroup(prefix+"FFN 升维",linearParams("fc1",w.ff_fc1_weight,w.ff_fc1_bias)) +
+      weightGroup(prefix+"FFN 降维",linearParams("fc2",w.ff_fc2_weight,w.ff_fc2_bias));
+  });
+  return `<section class="intro"><h2>全部 ${TRACE.param_stats.total_p} 个可学习参数</h2>
+    <p>线性层的每行对应一个输出维度，列对应输入维度。遮罩是缓冲区，GELU 和 Dropout 没有可学习参数。</p></section>` +
+    weightGroup("词表与位置嵌入",embeddingParams()) + blocks.join("") +
+    weightGroup("final_norm",normParams(weights.final_norm_scale,weights.final_norm_shift)) +
+    weightGroup("LM Head",parameter("out_head.weight",weights.out_head_weight,vocabLabels()));
+}
+
+function renderCompareView() {
+  const a = TRACE.steps.find(s=>s.step_num===inv.step_a);
+  const b = TRACE.steps.find(s=>s.step_num===inv.step_b);
+  const summary = verified
+    ? `Step ${inv.step_a} 与 Step ${inv.step_b} 有 ${inv.prefix_len} 个相同前缀位置，${checks.length} 项检查通过，容差 ${diagnostic(inv.tolerance)}。`
+    : esc(inv.reason || "未确认相同前缀或逐张量检查未通过。");
+  const rows = checks.map(c => row([esc(c.name),diagnostic(Number(c.max_diff)),
+    c.passed && c.max_diff<=inv.tolerance ? "单项通过" : "未通过"]));
+  let content = `<section class="intro"><h2>跨步对比 · 因果注意力与 KV Cache</h2>
+    <p>${summary}</p><p>本例每步重算整个窗口。相同位置和相同上下文前缀在推理模式下可以检验 K、V 的可复用性。窗口滑动后位置会重新编号。</p></section>`;
+  if (rows.length) content += weightGroup("逐张量检查",table(["张量","最大绝对误差","结论"],rows));
+  if (verified && a && b) {
+    content += a.blocks.map((block,i) => {
+      const other = b.blocks[i].att;
+      const kv = a.token_labels.slice(0,inv.prefix_len).map((label,t) => row([esc(label),
+        vec(block.att.k_merged[t]),vec(other.k_merged[t]),vec(block.att.v_merged[t]),vec(other.v_merged[t])]));
+      return weightGroup(`Block ${i} · 历史 K/V`,table(["位置",`Step ${a.step_num} K`,`Step ${b.step_num} K`,`Step ${a.step_num} V`,`Step ${b.step_num} V`],kv));
+    }).join("");
+  }
+  const probe = TRACE.comparisons?.same_token_diff_pos;
+  if (!probe?.available) return content+weightGroup("同词异位实验",esc(probe?.reason || "缺少独立样本"));
+  const {pos_a:i,pos_b:j,trace} = probe;
+  const e = trace.embeddings;
+  const values = [["词嵌入",e.tok_embeds],["位置嵌入",e.pos_embeds],["融合输入",e.x_emb]];
+  trace.blocks.forEach((block,n)=>{
+    block.att.heads.forEach((h,k)=>values.push([`Block ${n} · Head ${k} 权重`,h.attn_weights]));
+    values.push([`Block ${n} 输出`,block.res2.out]);
+  });
+  values.push(["Logits",trace.output_stage.logits_all]);
+  const probeRows = values.map(([label,v])=>row([label,vec(v[i]),vec(v[j])]));
+  const prediction = p => `ID ${p.id} · ${esc(p.token)}`;
+  probeRows.push(row(["Argmax",prediction(probe.prediction_a),prediction(probe.prediction_b)],"winner"));
+  return content + weightGroup("独立实验 · 同一词元在不同位置",
+    `<p>固定输入 ${esc(probe.input_text)}　[${probe.input_ids.join(", ")}]。比较两处 ${esc(probe.token_str)} 的位置向量与可见前缀。</p>` +
+    table(["计算阶段","t"+i,"t"+j],probeRows) +
+    `<p>词嵌入${probe.token_embeddings_equal ? "相同" : "不同"}，位置嵌入${probe.position_embeddings_equal ? "相同" : "不同"}，Logits ${probe.logits_equal ? "相同" : "不同"}，两处选出的词元${probe.prediction_a.id===probe.prediction_b.id ? "相同" : "不同"}。</p>`);
+}
+
+function stepIndex() {
+  return TRACE.steps.indexOf(step);
+}
+
+function button(action,value,label,selected) {
+  return `<button data-${action}="${value}" aria-pressed="${selected}">${label}</button>`;
+}
+
+function renderControls() {
+  const tabs = TRACE.steps.map((s,i)=>button("step",i,`Step ${s.step_num} · T=${s.seq_len}`,view==="step" && s===step)).join("") +
+    button("view","compare","跨步与同词实验",view==="compare") +
+    button("view","weights","全部权重",view==="weights");
+  const tracing = step && view==="step";
+  const mode = tracing && prefixLength()
+    ? button("mode","delta","增量观察",!full)+button("mode","full","完整推理",full) : "";
+  const actions = tracing ? '<button data-expand="yes">展开全部数据</button><button data-expand="no">收起明细</button><button data-expand="stages">折叠模块</button>' : "";
+  controls.innerHTML = `<div class="split"><div class="tabs">${tabs}</div>
+    <div class="tools">${mode}${actions}${button("precision","toggle",precise ? "原始精度" : "三位小数",precise)}
+    <button data-print="yes">打印 A4</button></div></div>`;
+  if (tracing) {
+    const chips = names().map((name,t) => `<button data-token="${t}" class="${prefixLength() && t>=prefixLength() ? "is-new" : ""}" aria-pressed="${t===token}">${name}</button>`);
+    const routes = [["embedding","嵌入"],["norm1","LN1"],["attention","注意力"],["res1","残差①"],
+      ["norm2","LN2"],["ffn","FFN"],["res2","残差②"],["final","最终 LN"],["logits","词表"],["decision","解码"]];
+    const links = routes.filter(([id])=>document.getElementById(id)).map(([id,label])=>`<a href="#${id}">${label}</a>`);
+    controls.insertAdjacentHTML("beforeend",`<div class="split"><div class="chips">追踪 ${chips.join("")}</div><div class="route">${links.join("")}</div></div>`);
+  }
+  document.getElementById("overview").href = step ? architecture("embedding") : "diagrams/gpt2toy-architecture.html";
+}
+
+function toggleData(expand) {
+  main.querySelectorAll("details").forEach(detail => {
+    detail.open = detail.classList.contains("stage") || (expand && !detail.classList.contains("source"));
+  });
+}
+
+function render(preserve=false) {
+  const open = preserve ? [...main.querySelectorAll("details")].map(d=>d.open) : [];
+  main.classList.toggle("precise",precise);
+  main.innerHTML = view==="weights" ? renderWeightsView() : view==="compare" ? renderCompareView() : renderStepView();
+  if (preserve) {
+    main.querySelectorAll("details").forEach((d,i)=>{ if (i<open.length) d.open=open[i]; });
+  } else if (view==="step" && full) {
+    main.querySelectorAll(".sequence, .sequence-table, .all-matrices").forEach(item => {
+      item.closest("details").open=true;
+    });
+  }
+  renderControls();
+}
+
+function locate(id) {
+  const target = document.getElementById(id);
+  if (!target || !main.contains(target)) return;
+  main.querySelector(".located")?.classList.remove("located");
+  target.closest(".stage")?.setAttribute("open","");
+  target.classList.add("located");
+  target.scrollIntoView({block:"start"});
+}
+
+document.addEventListener("click",event=>{
+  const link = event.target.closest(".route a, .path a");
+  if (link) {
+    event.preventDefault();
+    locate(link.hash.slice(1));
+    return;
+  }
+  const el = event.target.closest("button");
+  if (!el) return;
+  const action = el.dataset;
+  if (action.print) {
+    window.print();
+    return;
+  }
+  if (action.expand) {
+    if (action.expand==="stages") {
+      main.querySelectorAll(".stage").forEach(d=>{d.open=false;});
+      return;
+    }
+    full = action.expand==="yes";
+    toggleData(full);
+    renderControls();
+    return;
+  }
+  if (action.token || action.precision) {
+    const anchor = [...main.querySelectorAll(".unit, .stage, .weight-group")].find(item=>item.getBoundingClientRect().bottom>controls.getBoundingClientRect().bottom);
+    const top = anchor?.getBoundingClientRect().top;
+    if (action.token) token = Number(action.token);
+    if (action.precision) precise = !precise;
+    render(true);
+    if (anchor?.id) window.scrollBy(0,document.getElementById(anchor.id).getBoundingClientRect().top-top);
+    return;
+  }
+  if (action.mode) {
+    full = action.mode==="full";
+    if (!full) token=step.seq_len-1;
+  } else if (action.step) {
+    const next = TRACE.steps[Number(action.step)];
+    if (step!==next) token=next.seq_len-1;
+    step=next;
+    view="step";
+    full=false;
+  } else if (action.view) {
+    view=action.view;
+  }
+  render();
+  window.scrollTo(0,0);
+});
+
+const tooltip = document.getElementById("tooltip");
+document.addEventListener("pointermove",event=>{
+  const cell = event.target.closest("[data-tip]");
+  tooltip.hidden = !cell;
+  if (!cell) return;
+  tooltip.textContent = cell.dataset.tip;
+  tooltip.style.left = Math.min(innerWidth-tooltip.offsetWidth-8,event.clientX+12)+"px";
+  tooltip.style.top = Math.min(innerHeight-tooltip.offsetHeight-8,event.clientY+12)+"px";
+});
+window.addEventListener("scroll",()=>{tooltip.hidden=true;},true);
+
+const printState = [];
+window.addEventListener("beforeprint",()=>{
+  main.querySelectorAll(".stage:not([open])").forEach(d=>{printState.push(d); d.open=true;});
+  if (precise) {
+    precise=false;
+    render(true);
+    precise=true;
+  }
+});
+window.addEventListener("afterprint",()=>{
+  if (precise) render(true);
+  for (const stage of printState.splice(0)) document.getElementById(stage.id).open=false;
+});
+
+document.getElementById("config").textContent = `Seed ${TRACE.seed}　·　随机初始化　·　${cfg.n_layers} 层　·　${cfg.n_heads} 头 × ${cfg.head_dim} 维　·　FFN ${cfg.emb_dim} → ${cfg.ffn_hidden_dim} → ${cfg.emb_dim}　·　${TRACE.param_stats.total_p} 个参数　·　词表 ${cfg.vocab_size}`;
+function updateOffset() {
+  const sticky = getComputedStyle(controls).position === "sticky";
+  document.documentElement.style.setProperty("--offset",(sticky ? controls.offsetHeight+12 : 8)+"px");
+}
+new ResizeObserver(updateOffset).observe(controls);
+compact.addEventListener("change",()=>render(true));
+render();
+updateOffset();
+locate(params.get("stage") || location.hash.slice(1));
+</script>
+</body>
+</html>

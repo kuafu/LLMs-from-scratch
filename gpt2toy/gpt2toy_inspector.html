@@ -2,1173 +2,845 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>GPT-2 Toy 全链路交互式观战面板 (Interactive Dissection Inspector)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPT-2 Toy · 推理数据与逐项验算</title>
 <style>
-  :root {
-    font-size: 14px;
-    --bg: #ffffff;
-    --panel: #ffffff;
-    --panel-alt: #f8fafc;
-    --border: #cbd5e1;
-    --text: #0f172a;
-    --muted: #475569;
-    --accent: #0369a1;
-    --accent-soft: #e0f2fe;
-    --green: #15803d;
-    --green-soft: #dcfce7;
-    --amber: #b45309;
-    --amber-soft: #fef3c7;
-    --purple: #7e22ce;
-    --purple-soft: #f3e8ff;
-    --rose: #be123c;
-    --mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', monospace;
-  }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    background: #ffffff;
-    color: var(--text);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
-    line-height: 1.55;
-    max-width: 210mm;
-    margin: 0 auto;
-    padding: 12mm 10mm 20mm;
-  }
-  .header {
-    background: #ffffff;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 22px 26px;
-    margin-bottom: 18px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 16px;
-    box-shadow: none;
-  }
-  .header h1 {
-    font-size: 1.375rem;
-    font-weight: 700;
-    color: var(--text);
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .header .sub {
-    color: var(--muted);
-    font-size: 0.875rem;
-    margin-top: 6px;
-  }
-  .badge-row {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .badge {
-    font-family: var(--mono);
-    font-size: 0.75rem;
-    padding: 4px 10px;
-    border-radius: 999px;
-    background: var(--panel-alt);
-    border: 1px solid var(--border);
-    color: var(--accent);
-  }
-  .badge.green { color: var(--green); border-color: #86efac; background: var(--green-soft); }
-  .badge.amber { color: var(--amber); border-color: #fcd34d; background: var(--amber-soft); }
-  .badge.purple { color: var(--purple); border-color: #d8b4fe; background: var(--purple-soft); }
-
-  .toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 20px;
-    background: rgba(255, 255, 255, 0.96);
-    padding: 10px 14px;
-    border-radius: 12px;
-    border: 1px solid var(--border);
-    position: sticky;
-    top: 10px;
-    z-index: 100;
-    backdrop-filter: blur(10px);
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-  }
-  .tabs {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .tab-btn {
-    background: transparent;
-    color: var(--muted);
-    border: 1px solid transparent;
-    padding: 8px 16px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 600;
-    transition: all 0.15s;
-  }
-  .tab-btn:hover {
-    color: var(--text);
-    background: #f1f5f9;
-  }
-  .tab-btn.active {
-    background: var(--accent-soft);
-    color: var(--accent);
-    border-color: #7dd3fc;
-  }
-  .actions {
-    display: flex;
-    gap: 8px;
-  }
-  .act-btn {
-    background: var(--panel-alt);
-    color: var(--text);
-    border: 1px solid var(--border);
-    padding: 6px 12px;
-    border-radius: 7px;
-    font-size: 0.8rem;
-    cursor: pointer;
-  }
-  .act-btn:hover { border-color: var(--accent); color: var(--accent); }
-
-  .flow-banner {
-    background: #f8fafc;
-    border: 1px solid #bae6fd;
-    border-radius: 10px;
-    padding: 14px 18px;
-    margin-bottom: 18px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .token-Zero {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    font-family: var(--mono);
-    font-size: 0.8rem;
-    margin-right: 6px;
-  }
-  .token-Zero .pos { color: var(--amber); font-size: 0.7rem; }
-  .token-Zero .str { color: var(--green); font-weight: 700; }
-
-  .stage-card {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    margin-bottom: 16px;
-    overflow: hidden;
-  }
-  .stage-header {
-    padding: 13px 18px;
-    background: #f8fafc;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    cursor: pointer;
-    user-select: none;
-  }
-  .stage-header:hover { background: #f1f5f9; }
-  .stage-title {
-    font-weight: 700;
-    font-size: 0.95rem;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .stage-toggle-hint {
-    color: var(--muted);
-    font-size: 0.75rem;
-    white-space: nowrap;
-  }
-  .stage-body {
-    padding: 18px;
-  }
-  .stage-card.collapsed .stage-body { display: none; }
-  .stage-card.collapsed .stage-header { border-bottom: none; }
-
-  .formula-box {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-left: 3px solid var(--accent);
-    padding: 10px 14px;
-    border-radius: 6px;
-    font-family: var(--mono);
-    font-size: 0.8rem;
-    color: #1e293b;
-    margin-bottom: 14px;
-  }
-
-  .grid-2 {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-    gap: 16px;
-  }
-  .grid-4 {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 14px;
-  }
-
-  .sub-box {
-    background: #ffffff;
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 13px;
-  }
-  .sub-box h4 {
-    font-size: 0.875rem;
-    color: var(--accent);
-    margin-bottom: 10px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .table-wrap {
-    width: 100%;
-    overflow-x: auto;
-  }
-
-  table.mat-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-family: var(--mono);
-    font-size: 0.75rem;
-  }
-  table.mat-table th, table.mat-table td {
-    border: 1px solid #cbd5e1;
-    padding: 5px 7px;
-    text-align: right;
-  }
-  table.mat-table th {
-    background: #f1f5f9;
-    color: #334155;
-    font-weight: 600;
-    text-align: center;
-  }
-  table.mat-table td.row-lbl {
-    text-align: left;
-    background: #f8fafc;
-    color: #0f172a;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  table.mat-table td.masked-cell {
-    color: #64748b;
-    background: #f1f5f9;
-    font-style: italic;
-  }
-  td[data-tip] {
-    position: relative;
-    cursor: help;
-  }
-  td[data-tip]:hover {
-    outline: 1.5px solid var(--amber);
-    z-index: 5;
-  }
-
-  .prob-bar-wrap {
-    width: 140px;
-    background: #e2e8f0;
-    height: 16px;
-    border-radius: 4px;
-    overflow: hidden;
-    display: inline-block;
-    vertical-align: middle;
-  }
-  .prob-bar {
-    height: 100%;
-    background: linear-gradient(90deg, #0284c7, #4f46e5);
-  }
-  .prob-bar.best {
-    background: linear-gradient(90deg, #16a34a, #22c55e);
-  }
-  .selected-row td {
-    background: #dcfce7 !important;
-  }
-
-  #tooltip {
-    position: fixed;
-    pointer-events: none;
-    background: #ffffff;
-    border: 1px solid var(--amber);
-    color: #0f172a;
-    padding: 8px 12px;
-    border-radius: 8px;
-    font-family: var(--mono);
-    font-size: 0.75rem;
-    z-index: 9999;
-    display: none;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.15);
-    max-width: 480px;
-    white-space: pre-wrap;
-  }
-
-  @page {
-    size: A4 portrait;
-    margin: 10mm;
-  }
-  @media print {
-    * {
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    html, body {
-      background: #ffffff !important;
-      color: #0f172a !important;
-      max-width: none;
-      width: 100%;
-      margin: 0;
-      padding: 0;
-      font-size: 8.5pt;
-      line-height: 1.35;
-    }
-    .toolbar, #tooltip, .stage-toggle-hint {
-      display: none !important;
-    }
-    .stage-card.collapsed .stage-body {
-      display: block !important;
-    }
-    .header, .flow-banner {
-      padding: 8px 10px;
-      margin-bottom: 8px;
-      gap: 6px;
-    }
-    .badge-row {
-      gap: 4px;
-    }
-    .badge, .token-Zero {
-      padding: 2px 6px;
-    }
-    .stage-card {
-      margin-bottom: 8px;
-      overflow: visible;
-    }
-    .stage-header, .stage-body, .sub-box {
-      padding: 8px;
-    }
-    .sub-box {
-      min-width: 0;
-    }
-    .sub-box h4, .formula-box {
-      margin-bottom: 6px;
-    }
-    .formula-box {
-      padding: 5px 8px;
-    }
-    .header, .flow-banner, .sub-box, tr {
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-    .stage-header, .sub-box h4 {
-      break-after: avoid;
-      page-break-after: avoid;
-    }
-    .grid-2 {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
-    }
-    .grid-4 {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
-    }
-    .table-wrap {
-      overflow: visible;
-    }
-    table.mat-table {
-      font-size: 7.5pt;
-    }
-    table.mat-table th, table.mat-table td {
-      padding: 2px 3px;
-      overflow-wrap: anywhere;
-    }
-    table.mat-table td.row-lbl {
-      white-space: normal;
-    }
-  }
+:root {
+  --ink: #142c40;
+  --muted: #506479;
+  --blue: #075f96;
+  --border: #d5e0e9;
+  --soft: #f3f7fa;
+  --green: #096f57;
+  --purple: #6b3eaa;
+  --mono: 'Cascadia Mono', Consolas, monospace;
+  font: 14px/1.55 "Segoe UI", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: #f5f8fb;
+  scroll-padding-top: var(--offset, 100px);
+}
+* { box-sizing: border-box; }
+body { margin: auto; width: min(1400px, 96%); padding-bottom: 5rem; }
+a { color: var(--blue); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, select {
+  background: white;
+  border: 1px solid var(--border);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  padding: .35rem .8rem;
+  border-radius: 6px;
+}
+button:hover, select:hover { border-color: var(--blue); }
+button[aria-pressed=true] { background: #095d89; color: white; border-color: #095d89; }
+h1, h2, h3, h4, p { margin: 0; }
+h1 { font-size: 1.65rem; letter-spacing: -.03em; }
+h2 { font-size: 1.14rem; }
+h3 { font-size: 1rem; color: var(--blue); }
+h4 { font-size: .95rem; margin: .6rem 0 .25rem; }
+small, .muted { color: var(--muted); }
+code, pre, .formula, .shape, .nums { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+header, .row, .tabs, .tools, .route, .split, .chips {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+header, .split { justify-content: space-between; }
+header { padding: 1.35rem .2rem 1rem; }
+header p { font-size: .92rem; margin-top: .15rem; }
+#controls {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: .6rem 0;
+  background: #f5f8fb;
+  border-bottom: 1px solid var(--border);
+  font-size: .91rem;
+}
+#controls .split + .split { margin-top: .5rem; }
+.chips button { background: transparent; border-color: transparent; }
+.chips button[aria-pressed=true] { background: #dcefff; color: #054a75; border-color: #78b8df; font-weight: 700; }
+.chips button.is-new { border-bottom: 2px solid var(--green); }
+.route { gap: .65rem; }
+.route a { font-weight: 600; }
+main { min-width: 0; }
+.intro, .stage, .panel {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-top: .9rem;
+}
+.intro, .panel { padding: 1rem 1.25rem; }
+.intro { border-left: 4px solid var(--blue); }
+.intro p + p, .panel p + p { margin-top: .4rem; }
+.intro strong, .positive { color: var(--green); }
+.stage > summary {
+  padding: .8rem 1.1rem;
+  font-weight: 700;
+  font-size: 1.08rem;
+}
+.stage[open] > summary { border-bottom: 1px solid var(--border); }
+.stage > summary .shape { float: right; font: .86rem/1.9 var(--mono); color: var(--muted); }
+.stage.attention > summary { color: var(--purple); }
+.stage.residual > summary { color: #a43949; }
+.stage:target, .unit:target, .located { outline: 2px solid #68b1d7; outline-offset: 2px; }
+.inside { padding: .8rem 1.1rem; }
+.unit { padding: .75rem 0; }
+.unit + .unit { border-top: 1px solid var(--border); margin-top: .5rem; }
+.inside > .split:first-child, .unit .split { margin-bottom: .4rem; }
+.split a { font-size: .88rem; }
+.formula { background: var(--soft); padding: .45rem .7rem; border-radius: 5px; margin: .5rem 0; overflow-wrap: anywhere; }
+summary { cursor: pointer; }
+summary:hover { color: var(--blue); }
+.more { margin-top: .4rem; }
+.more > summary { color: var(--blue); padding: .3rem 0; font-size: .93rem; font-weight: 600; }
+.more[open] { padding-bottom: .45rem; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .88rem; padding: 1rem; background: #132d41; color: #ecf5fc; border-radius: 6px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 485px), 1fr)); gap: .6rem 1.2rem; }
+.grid > *, .tensor { min-width: 0; }
+.precise .grid { grid-template-columns: minmax(0, 1fr); }
+.precise td { overflow-wrap: anywhere; }
+.table-wrap { overflow-x: auto; margin: .35rem 0; }
+table { width: 100%; border-collapse: collapse; font-size: .89rem; font-variant-numeric: tabular-nums; }
+th, td { padding: .32rem .55rem; border: 1px solid var(--border); text-align: right; }
+th { background: var(--soft); font-weight: 600; }
+td { font-family: var(--mono); }
+td:first-child, th:first-child { text-align: left; }
+td:first-child { font-family: inherit; }
+td.expr { text-align: left; overflow-wrap: anywhere; }
+tr.focus > * { background-color: #e3f2ff; color: #094e80; font-weight: 600; }
+tr.focus > td:first-child { box-shadow: inset 3px 0 #2175a5; }
+.path td:nth-child(2) { text-align: left; }
+.path a { font-weight: 600; }
+.path td:last-child { color: var(--muted); font-family: inherit; }
+.overview > summary { font-size: 1rem; }
+.overview[open] { margin-top: .8rem; }
+.overview table { margin-top: .35rem; }
+.intro .overview tr.winner td:last-child { color: var(--green); }
+tr.winner > * { background-color: #def5ec; color: #086544; font-weight: 700; }
+tr.new > * { border-top: 2px solid #269b7a; }
+td.fresh { border-left: 2px solid #269b7a; }
+td.mask { background: #edf1f5; color: #657384; }
+td[data-tip] { cursor: help; }
+td[data-tip]:hover { outline: 2px solid #ca781a; }
+#tooltip { white-space: pre-wrap; position: fixed; z-index: 10; pointer-events: none; max-width: min(470px, 92vw); padding: .7rem; color: white; background: #102b43; font: .9rem/1.5 var(--mono); border-radius: 6px; }
+.bar { display: block; background: #e4ebf3; border-radius: 2px; height: .65rem; }
+.bar i { display: block; height: 100%; background: #408eb8; }
+.winner i { background: var(--green); }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem 1.4rem; margin: .4rem 0; font-size: .9rem; color: var(--muted); }
+.matrices h4 { color: var(--purple); }
+@media (max-width: 900px) {
+  #controls { position: static; }
+  .inside, .intro, .panel { padding: .7rem; }
+  .stage > summary .shape { float: none; display: block; }
+  .route { gap: .5rem; }
+  th, td { padding: .3rem; }
+}
+@media screen and (max-width: 600px) {
+  th, td { padding: .26rem .18rem; font-size: .84rem; }
+  th, td:first-child { overflow-wrap: anywhere; }
+  button { padding: .32rem .48rem; }
+}
+@page { size: A4 portrait; margin: 10mm; }
+@media print {
+  * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  :root { font-size: 8.5pt; line-height: 1.35; background: white; }
+  body { width: 100%; padding: 0; }
+  #controls, #tooltip, button, .screen, .split a, header a, .more:not([open]) { display: none !important; }
+  header { padding: 0 0 .5rem; }
+  .inside, .intro, .panel, .stage > summary { padding: .5rem .65rem; }
+  .stage, .panel, .intro { margin-top: .5rem; }
+  .unit { padding: .4rem 0; }
+  .grid { display: block; }
+  .matrices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
+  .table-wrap { overflow: visible; }
+  th, td { padding: 2px 3px; overflow-wrap: anywhere; }
+  table { font-size: 7.5pt; }
+  .tensor, .intro, tr, .formula, .matrices > div { break-inside: avoid; }
+  summary, h2, h3, h4, thead, .split { break-after: avoid; }
+  .stage:not(:has(.more[open])) { break-inside: avoid; }
+  .stage.attention { break-inside: auto; }
+  .stage.attention .unit:not(:has(.more[open])) { break-inside: avoid; }
+  .weight-group { break-inside: avoid; }
+  .stage > summary .shape { float: none; margin-left: .75rem; }
+}
 </style>
 </head>
 <body>
-
-<div class="header">
-  <div>
-    <h1>🔬 GPT-2 Toy 全链路交互式观战面板 (Pixel-Level Dissection Inspector)</h1>
-    <div class="sub">
-      从词表嵌入、位置嵌入、LayerNorm 统计量、多头注意力四步演化、残差连接到自回归采样决策与 KV Cache 因果不变性验证（悬停单元格可查看验算公式）
-    </div>
-  </div>
-  <div class="badge-row" id="header-badges"></div>
-</div>
-
-<div class="toolbar">
-  <div class="tabs" id="main-tabs">
-    <button class="tab-btn" onclick="switchTab('compare')">⚡ 跨步对比 (KV Cache 原理 & 同词异位)</button>
-    <button class="tab-btn" onclick="switchTab('weights')">📦 模型架构与初始权重矩阵</button>
-  </div>
-  <div class="actions">
-    <button class="act-btn" onclick="toggleAllStages(false)">展开全部模块</button>
-    <button class="act-btn" onclick="toggleAllStages(true)">折叠全部模块</button>
-    <button class="act-btn" onclick="window.print()">打印 / 导出 A4</button>
-  </div>
-</div>
-
-<div id="view-container"></div>
-<div id="tooltip"></div>
-
+<header>
+  <div><h1>GPT-2 Toy · 推理追踪</h1><p id="config" class="muted"></p></div>
+  <a id="overview" href="diagrams/gpt2toy-architecture.html">查看整体架构 ↗</a>
+</header>
+<nav id="controls" aria-label="推理视图"></nav>
+<main id="view-container"></main>
+<div id="tooltip" hidden></div>
 <script>
 const TRACE = {"seed": 123, "config": {"vocab_size": 6, "context_length": 5, "emb_dim": 4, "n_heads": 2, "n_layers": 1, "drop_rate": 0.0, "qkv_bias": false, "head_dim": 2, "ffn_hidden_dim": 16}, "vocab": [{"id": 0, "token": "\u003c|unk|\u003e"}, {"id": 1, "token": "\u003c|endoftext|\u003e"}, {"id": 2, "token": "Hello"}, {"id": 3, "token": ","}, {"id": 4, "token": "I"}, {"id": 5, "token": "am"}], "start_context": "Hello, I am", "initial_ids": [2, 3, 4, 5], "final_ids": [2, 3, 4, 5, 1, 5], "final_text": "Hello, I am \u003c|endoftext|\u003e am", "param_stats": {"tok_emb_p": 24, "pos_emb_p": 20, "ln1_p": 8, "qkv_p": 48, "out_proj_p": 20, "mha_p": 68, "ln2_p": 8, "ffn_fc1_p": 80, "ffn_fc2_p": 68, "ffn_p": 148, "block_p": 232, "all_blocks_p": 232, "final_ln_p": 8, "out_head_p": 24, "total_p": 308, "total_bytes_fp32": 1232, "total_parameter_bytes": 1232}, "weights": {"tok_emb_weight": [[0.3373701870441437, -0.1777772158384323, -0.3035275936126709, -0.5880118608474731], [0.3486051857471466, 0.6603409647941589, -0.21963761746883392, -0.3791698217391968], [-0.16056378185749054, -0.4014880061149597, 0.6957241296768188, -1.8060526847839355], [1.8959673643112183, -0.17504090070724487, 1.368908166885376, -1.603270173072815], [-0.7848533391952515, -1.4095724821090698, -0.4076268672943115, 0.7953261137008667], [0.9985424876213074, 0.22124935686588287, 1.831893801689148, -0.3378387987613678]], "pos_emb_weight": [[0.9624210000038147, 0.2492084950208664, -0.48450207710266113, -2.092914342880249], [1.311051845550537, -0.21993155777454376, 0.21895253658294678, 0.2045143097639084], [0.5146290063858032, 0.99376380443573, -0.2587334215641022, -1.0825512409210205], [0.10363743454217911, -2.1996476650238037, -0.08849014341831207, -0.5611999034881592], [0.6715549826622009, 0.6932953000068665, -0.9487248659133911, -0.07650723308324814]], "blocks": [{"block_idx": 0, "norm1_scale": [1.0, 1.0, 1.0, 1.0], "norm1_shift": [0.0, 0.0, 0.0, 0.0], "W_query": [[0.2049654722213745, -0.48857569694519043, -0.029811501502990723, 0.352621853351593], [0.23195570707321167, 0.01825869083404541, 0.09830951690673828, -0.0473400354385376], [-0.27491676807403564, -0.18894964456558228, -0.3044898509979248, 0.41530460119247437], [0.2751433253288269, 0.17486131191253662, -0.3834262490272522, 0.385810911655426]], "W_query_bias": null, "W_key": [[0.15677136182785034, 0.3458973169326782, -0.19669502973556519, 0.1059984564781189], [0.4881911873817444, 0.3363295793533325, 0.4009983539581299, -0.10499238967895508], [0.3809385895729065, -0.3916161060333252, 0.04324448108673096, -0.28152745962142944], [-0.11660760641098022, -0.12804871797561646, 0.03740954399108887, 0.4550698399543762]], "W_key_bias": null, "W_value": [[0.24754196405410767, -0.0021181106567382812, 0.3549227714538574, -0.2562277913093567], [0.25768572092056274, -0.046366333961486816, -0.08700543642044067, 0.05853670835494995], [-0.3830483555793762, 0.05777865648269653, 0.16811901330947876, 0.42746585607528687], [-0.15567153692245483, 0.1800137758255005, 0.4997560381889343, -0.21448451280593872]], "W_value_bias": null, "out_proj_weight": [[0.4752961993217468, -0.24824601411819458, 0.2203974723815918, 0.19587504863739014], [0.13966405391693115, 0.3954015374183655, -0.20208221673965454, 0.13140952587127686], [0.00280606746673584, -0.3760707974433899, -0.12140697240829468, -0.3339115381240845], [0.22107768058776855, 0.04494798183441162, 0.048982322216033936, -0.15168535709381104]], "out_proj_bias": [0.0024042725563049316, -0.15552157163619995, 0.1436680555343628, 0.4855848550796509], "causal_mask": [[0, 1, 1, 1, 1], [0, 0, 1, 1, 1], [0, 0, 0, 1, 1], [0, 0, 0, 0, 1], [0, 0, 0, 0, 0]], "norm2_scale": [1.0, 1.0, 1.0, 1.0], "norm2_shift": [0.0, 0.0, 0.0, 0.0], "ff_fc1_weight": [[0.07573527097702026, -0.22145915031433105, -0.30541402101516724, 0.03821951150894165], [-0.37092310190200806, -0.37582510709762573, -0.3254384994506836, -0.16982239484786987], [0.03700876235961914, 0.3443058133125305, 0.19366967678070068, 0.38305938243865967], [-0.31394869089126587, 0.04219406843185425, -0.4444403648376465, 0.28682857751846313], [0.10420495271682739, 0.48360735177993774, -0.3556060791015625, 0.4009649157524109], [0.42211323976516724, 0.4042587876319885, 0.07134741544723511, 0.4546396732330322], [0.333917498588562, 0.3730396628379822, -0.03248041868209839, -0.38369905948638916], [-0.0062220096588134766, 0.0937691330909729, -0.34058451652526855, -0.28681957721710205], [-0.4793732166290283, -0.17527371644973755, 0.4355342388153076, 0.08549803495407104], [-0.030540049076080322, 0.02007901668548584, 0.31177282333374023, -0.441531777381897], [-0.38579481840133667, -0.16623520851135254, -0.28775906562805176, 0.25789254903793335], [0.35329174995422363, -0.48511290550231934, -0.42433983087539673, -0.4869089126586914], [0.1886272430419922, 0.4024272561073303, -0.38767004013061523, -0.23147821426391602], [0.15911030769348145, -0.32649266719818115, 0.4247397780418396, 0.11658060550689697], [-0.13919180631637573, 0.032475292682647705, 0.1558842658996582, -0.17680656909942627], [-0.3874279260635376, 0.0033608078956604004, 0.009107470512390137, 0.010082602500915527]], "ff_fc1_bias": [-0.07296514511108398, 0.32103675603866577, -0.13952958583831787, -0.04839634895324707, 0.20559382438659668, -0.31471866369247437, 0.13387930393218994, -0.11055785417556763, 0.23983675241470337, -0.2712321877479553, 0.01847916841506958, 0.04891467094421387, -0.4022982716560364, -0.3635711073875427, 0.19175666570663452, -0.14552825689315796], "ff_fc2_weight": [[0.14847415685653687, -0.24696564674377441, -0.1235821545124054, -0.20591548085212708, 0.09986785054206848, -0.007247835397720337, -0.04663035273551941, -0.04159283638000488, -0.19541221857070923, 0.07089874148368835, 0.006231456995010376, -0.1725282371044159, 0.09407192468643188, -0.005024760961532593, -0.2417868971824646, 0.1344800591468811], [0.13372176885604858, -0.047102540731430054, -0.17260953783988953, 0.010037511587142944, 0.18864494562149048, 0.22883495688438416, -0.18870025873184204, -0.11291724443435669, 0.194656103849411, 0.1221945583820343, 0.15475323796272278, -0.12443357706069946, 0.2153836190700531, -0.2055164873600006, -0.012042224407196045, 0.005190730094909668], [0.0419919490814209, -0.18864598870277405, 0.22936660051345825, 0.24569329619407654, -0.17265185713768005, 0.009235203266143799, -0.13316553831100464, 0.2397211492061615, 0.1394164264202118, 0.14722517132759094, 0.08065113425254822, -0.024889200925827026, 0.14076560735702515, 0.0042570531368255615, -0.09117880463600159, 0.12907704710960388], [0.07845157384872437, -0.0647786557674408, -0.06851401925086975, -0.22108489274978638, -0.06852960586547852, -0.10127854347229004, -0.1362622082233429, -0.22580459713935852, 0.19581902027130127, -0.22342288494110107, 0.248178631067276, -0.13113069534301758, -0.01921677589416504, 0.20393550395965576, 0.08247783780097961, -0.07137483358383179]], "ff_fc2_bias": [-0.20126423239707947, -0.10221382975578308, 0.20132651925086975, -0.09440243244171143]}], "final_norm_scale": [1.0, 1.0, 1.0, 1.0], "final_norm_shift": [0.0, 0.0, 0.0, 0.0], "out_head_weight": [[0.41671043634414673, -0.0861082673072815, -0.06376677751541138, 0.1995561122894287], [-0.07346713542938232, -0.004210829734802246, 0.3462965488433838, 0.16709917783737183], [-0.01990222930908203, 0.19041460752487183, 0.43547195196151733, 0.1260201334953308], [-0.1466260552406311, 0.16383564472198486, -0.04374474287033081, -0.3909119963645935], [-0.19306427240371704, 0.2274067997932434, 0.016397058963775635, 0.18447214365005493], [-0.2926524877548218, 0.4726678133010864, -0.2086612582206726, 0.10662901401519775]]}, "steps": [{"step_num": 1, "seq_len": 4, "full_seq_len": 4, "context_start": 0, "reusable_prefix_len": 0, "input_ids": [2, 3, 4, 5], "input_tokens": ["Hello", ",", "I", "am"], "token_labels": ["t0[ID=2:'Hello']", "t1[ID=3:',']", "t2[ID=4:'I']", "t3[ID=5:'am']"], "input_text": "Hello, I am", "full_text": "Hello, I am", "training": false, "embeddings": {"input_ids": [2, 3, 4, 5], "pos_indices": [0, 1, 2, 3], "tok_embeds": [[-0.16056378185749054, -0.4014880061149597, 0.6957241296768188, -1.8060526847839355], [1.8959673643112183, -0.17504090070724487, 1.368908166885376, -1.603270173072815], [-0.7848533391952515, -1.4095724821090698, -0.4076268672943115, 0.7953261137008667], [0.9985424876213074, 0.22124935686588287, 1.831893801689148, -0.3378387987613678]], "pos_embeds": [[0.9624210000038147, 0.2492084950208664, -0.48450207710266113, -2.092914342880249], [1.311051845550537, -0.21993155777454376, 0.21895253658294678, 0.2045143097639084], [0.5146290063858032, 0.99376380443573, -0.2587334215641022, -1.0825512409210205], [0.10363743454217911, -2.1996476650238037, -0.08849014341831207, -0.5611999034881592]], "x_emb": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046]], "x_after_drop": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046]]}, "blocks": [{"block_idx": 0, "block_in": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046]], "norm1": {"eps": 1e-05, "in": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046]], "mean": [-0.7595418095588684, 0.7502878904342651, -0.4099045991897583, -0.007963359355926514], "var": [3.4012768268585205, 3.166767120361328, 0.025091297924518585, 2.2440834045410156], "std": [1.8442578315734863, 1.7795441150665283, 0.15843389928340912, 1.4980298280715942], "norm_raw": [[0.8466272950172424, 0.32927191257476807, 0.5263710021972656, -1.702270269393921], [1.3805396556854248, -0.6435695290565491, 0.4706670641899109, -1.2076373100280762], [0.8816311955451965, -0.03726524859666824, -1.6186918020248413, 0.7743259072303772], [0.7410688400268555, -1.315350890159607, 1.1691136360168457, -0.5948314666748047]], "out": [[0.8466272950172424, 0.32927191257476807, 0.5263710021972656, -1.702270269393921], [1.3805396556854248, -0.6435695290565491, 0.4706670641899109, -1.2076373100280762], [0.8816311955451965, -0.03726524859666824, -1.6186918020248413, 0.7743259072303772], [0.7410688400268555, -1.315350890159607, 1.1691136360168457, -0.5948314666748047]], "post_mean": [0.0, -2.9802322387695312e-08, 1.4901161193847656e-08, 2.9802322387695312e-08], "post_var": [0.999997079372406, 0.9999967217445374, 0.9996014833450317, 0.9999955296516418]}, "att": {"scale_factor": 1.4142135623730951, "q_merged": [[-0.6032944917678833, 0.33472490310668945, -1.1622031927108765, -0.5680581331253052], [0.15752479434013367, 0.4119139611721039, -0.9027819037437439, -0.37907493114471436], [0.5202107429504395, 0.008029554039239883, 0.5791224241256714, 1.1554509401321411], [0.5499383807182312, 0.29097291827201843, -0.5582166910171509, -0.7038651704788208]], "k_merged": [[-0.03735140338540077, 0.9138591885566711, 0.6955633163452148, -0.8958466053009033], [-0.2267654538154602, 0.7730453014373779, 1.1382699012756348, -0.6105250120162964], [0.5257905721664429, -0.312519907951355, 0.06244753301143646, 0.1937847137451172], [-0.6318080425262451, 0.4506572484970093, 1.015433430671692, -0.1449391096830368]], "v_merged": [[0.8318683505058289, 0.0574541911482811, -0.9444437623023987, 0.5556454062461853], [0.819585382938385, 0.27394360303878784, -1.0030937194824219, 0.1634760946035385], [-0.5545947551727295, 0.41507309675216675, -0.2809954583644867, -1.1189850568771362], [0.7535890936851501, 0.11541213095188141, -0.4175843298435211, 0.35970914363861084]], "heads": [{"head_idx": 0, "q": [[-0.6032944917678833, 0.33472490310668945], [0.15752479434013367, 0.4119139611721039], [0.5202107429504395, 0.008029554039239883], [0.5499383807182312, 0.29097291827201843]], "k": [[-0.03735140338540077, 0.9138591885566711], [-0.2267654538154602, 0.7730453014373779], [0.5257905721664429, -0.312519907951355], [-0.6318080425262451, 0.4506572484970093]], "v": [[0.8318683505058289, 0.0574541911482811], [0.819585382938385, 0.27394360303878784], [-0.5545947551727295, 0.41507309675216675], [0.7535890936851501, 0.11541213095188141]], "raw_scores": [[0.3284253180027008, 0.39556384086608887, -0.4218147397041321, 0.5320125222206116], [0.3705475628376007, 0.28270697593688965, -0.04590626060962677, 0.08610657602548599], [-0.012092720717191696, -0.11175861954689026, 0.2710125148296356, -0.32505476474761963], [0.24536730349063873, 0.1002282202243805, 0.19821758568286896, -0.21632644534111023]], "unmasked_scaled_scores": [[0.23223178088665009, 0.27970588207244873, -0.29826807975769043, 0.3761896789073944], [0.2620167136192322, 0.19990402460098267, -0.03246062994003296, 0.06088654324412346], [-0.008550845086574554, -0.0790252760052681, 0.19163478910923004, -0.22984842956066132], [0.1735008805990219, 0.07087205350399017, 0.14016100764274597, -0.15296590328216553]], "mask_bool": [[false, true, true, true], [false, false, true, true], [false, false, false, true], [false, false, false, false]], "masked_scores": [[0.23223178088665009, "-Infinity", "-Infinity", "-Infinity"], [0.2620167136192322, 0.19990402460098267, "-Infinity", "-Infinity"], [-0.008550845086574554, -0.0790252760052681, 0.19163478910923004, "-Infinity"], [0.1735008805990219, 0.07087205350399017, 0.14016100764274597, -0.15296590328216553]], "attn_weights": [[1.0, 0.0, 0.0, 0.0], [0.5155231952667236, 0.48447683453559875, 0.0, 0.0], [0.31709983944892883, 0.29552170634269714, 0.3873785138130188, 0.0], [0.27846312522888184, 0.2513023614883423, 0.26933225989341736, 0.2009023278951645]], "context_head": [[0.8318683505058289, 0.0574541911482811], [0.8259176015853882, 0.1623382866382599], [0.2911525368690491, 0.2599653899669647], [0.4396359920501709, 0.21982067823410034]]}, {"head_idx": 1, "q": [[-1.1622031927108765, -0.5680581331253052], [-0.9027819037437439, -0.37907493114471436], [0.5791224241256714, 1.1554509401321411], [-0.5582166910171509, -0.7038651704788208]], "k": [[0.6955633163452148, -0.8958466053009033], [1.1382699012756348, -0.6105250120162964], [0.06244753301143646, 0.1937847137451172], [1.015433430671692, -0.1449391096830368]], "v": [[-0.9444437623023987, 0.5556454062461853], [-1.0030937194824219, 0.1634760946035385], [-0.2809954583644867, -1.1189850568771362], [-0.4175843298435211, 0.35970914363861084]], "raw_scores": [[-0.2994929552078247, -0.976087212562561, -0.18265770375728607, -1.0978062152862549], [-0.2883489727973938, -0.7961747646331787, -0.12983542680740356, -0.8617721199989319], [-0.6322904825210571, -0.046234071254730225, 0.2600734829902649, 0.42059022188186646], [0.24228015542030334, -0.2056739628314972, -0.17125757038593292, -0.46481430530548096]], "unmasked_scaled_scores": [[-0.21177349984645844, -0.6901978850364685, -0.12915849685668945, -0.7762662172317505], [-0.2038935124874115, -0.562980592250824, -0.09180751442909241, -0.609364926815033], [-0.44709688425064087, -0.032692424952983856, 0.18389973044395447, 0.29740220308303833], [0.1713179498910904, -0.1454334557056427, -0.1210973933339119, -0.3286733627319336]], "mask_bool": [[false, true, true, true], [false, false, true, true], [false, false, false, true], [false, false, false, false]], "masked_scores": [[-0.21177349984645844, "-Infinity", "-Infinity", "-Infinity"], [-0.2038935124874115, -0.562980592250824, "-Infinity", "-Infinity"], [-0.44709688425064087, -0.032692424952983856, 0.18389973044395447, "-Infinity"], [0.1713179498910904, -0.1454334557056427, -0.1210973933339119, -0.3286733627319336]], "attn_weights": [[1.0, 0.0, 0.0, 0.0], [0.5888194441795349, 0.4111805856227875, 0.0, 0.0], [0.2276373654603958, 0.3445221185684204, 0.4278405010700226, 0.0], [0.324516624212265, 0.23641419410705566, 0.24223816394805908, 0.19683098793029785]], "context_head": [[-0.9444437623023987, 0.5556454062461853], [-0.9685595035552979, 0.39439302682876587], [-0.6807999014854431, -0.2959403395652771], [-0.6938946843147278, 0.018705256283283234]]}], "context_merged": [[0.8318683505058289, 0.0574541911482811, -0.9444437623023987, 0.5556454062461853], [0.8259176015853882, 0.1623382866382599, -0.9685595035552979, 0.39439302682876587], [0.2911525368690491, 0.2599653899669647, -0.6807999014854431, -0.2959403395652771], [0.4396359920501709, 0.21982067823410034, -0.6938946843147278, 0.018705256283283234]], "out_proj_out": [[0.28420940041542053, 0.24725037813186646, 0.05352112650871277, 0.5415304899215698], [0.2184436321258545, 0.27157390117645264, 0.07083243876695633, 0.5682076215744019], [-0.13176129758358002, 0.08662086725234985, 0.22819140553474426, 0.5731797218322754], [0.007523242384195328, 0.13547903299331665, 0.14023131132125854, 0.5558331608772278]]}, "res1": {"shortcut": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046]], "sublayer_out": [[0.28420940041542053, 0.24725037813186646, 0.05352112650871277, 0.5415304899215698], [0.2184436321258545, 0.27157390117645264, 0.07083243876695633, 0.5682076215744019], [-0.13176129758358002, 0.08662086725234985, 0.22819140553474426, 0.5731797218322754], [0.007523242384195328, 0.13547903299331665, 0.14023131132125854, 0.5558331608772278]], "out": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768]]}, "norm2": {"eps": 1e-05, "in": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768]], "mean": [-0.4779140055179596, 1.0325523614883423, -0.22084692120552063, 0.20180334150791168], "var": [2.904355764389038, 2.7313599586486816, 0.08715639263391495, 2.032691478729248], "std": [1.704219937324524, 1.6526856422424316, 0.29523953795433044, 1.425728440284729], "norm_raw": [[0.917710542678833, 0.3361566364765167, 0.43577542901039124, -1.6896425485610962], [1.4478920698165894, -0.6994378566741943, 0.3788626194000244, -1.1273170709609985], [-0.6135314106941223, -0.36695927381515503, -0.7360868453979492, 1.7165772914886475], [0.6367971897125244, -1.4341601133346558, 1.1796298027038574, -0.38226693868637085]], "out": [[0.917710542678833, 0.3361566364765167, 0.43577542901039124, -1.6896425485610962], [1.4478920698165894, -0.6994378566741943, 0.3788626194000244, -1.1273170709609985], [-0.6135314106941223, -0.36695927381515503, -0.7360868453979492, 1.7165772914886475], [0.6367971897125244, -1.4341601133346558, 1.1796298027038574, -0.38226693868637085]], "post_mean": [0.0, -5.960464477539063e-08, -5.960464477539063e-08, -1.4901161193847656e-08], "post_var": [0.999996542930603, 0.9999963641166687, 0.9998853206634521, 0.9999951124191284]}, "ffn": {"fc1_out": [[-0.27557629346847534, -0.0005783438682556152, -0.5526624917984009, -1.0006405115127563, -0.3686601519584656, -0.5285336971282959, 1.1998788118362427, 0.25145745277404785, -0.21367454528808594, 0.5893843770027161, -0.9525944590568542, 0.8478454351425171, 0.12826389074325562, -0.3391949534416199, 0.4416061043739319, -0.5130124092102051], [0.03279278427362442, 0.11499366164207458, -0.6852205991744995, -1.0242009162902832, -0.5685223937034607, -0.4717903733253479, 0.7766826152801514, 0.009149529039859772, -0.2630265951156616, 0.2863704562187195, -0.8235867023468018, 1.2878836393356323, -0.2965835928916931, 0.1246594786643982, 0.22588329017162323, -0.7167485952377319], [0.25225335359573364, 0.6345599889755249, 0.22641152143478394, 0.9482476115226746, 0.914240837097168, 0.005861341953277588, -0.8426206111907959, -0.38279810547828674, 0.42443859577178955, -1.2472784519195557, 0.970686137676239, -0.5132900476455688, -0.7776928544044495, -0.45390650629997253, -0.15300840139389038, 0.10154134035110474], [-0.08201480656862259, 0.3048478662967682, -0.5277246236801147, -0.9427512288093567, -0.9943782091140747, -0.7153201103210449, -0.0801209807395935, -0.5411219596862793, 0.667029857635498, 0.21708300709724426, -0.42681893706321716, 0.6551846861839294, -1.2281467914581299, 0.662463366985321, 0.3080179691314697, -0.39017200469970703]], "gelu_out": [[-0.10787249356508255, -0.0002890384930651635, -0.16043347120285034, -0.15875482559204102, -0.13131877779960632, -0.15782244503498077, 1.0615673065185547, 0.15068958699703217, -0.08876116573810577, 0.4256214201450348, -0.1624559760093689, 0.6796503663063049, 0.07067715376615524, -0.12456706911325455, 0.2961358428001404, -0.15595997869968414], [0.016825323924422264, 0.0627605989575386, -0.1690286248922348, -0.1567310094833374, -0.1619652956724167, -0.15029719471931458, 0.6067662835121155, 0.004608160816133022, -0.10422974824905396, 0.1754578948020935, -0.1689986288547516, 1.1602915525436401, -0.11371023952960968, 0.06851319968700409, 0.13312436640262604, -0.16976042091846466], [0.1512441188097, 0.4677210748195648, 0.1334821879863739, 0.7854870557785034, 0.7492852210998535, 0.0029443767853081226, -0.16838626563549042, -0.13434351980686188, 0.2819778323173523, -0.13261885941028595, 0.8095532059669495, -0.15599456429481506, -0.16990582644939423, -0.14750812947750092, -0.06720083206892014, 0.05487693101167679], [-0.038326967507600784, 0.18892954289913177, -0.15772894024848938, -0.1631380021572113, -0.15927058458328247, -0.16973727941513062, -0.03750228136777878, -0.15922734141349792, 0.4986400008201599, 0.127194344997406, -0.14288964867591858, 0.4872986674308777, -0.13494229316711426, 0.49425941705703735, 0.19126580655574799, -0.13586658239364624]], "fc2_out": [[-0.38848263025283813, -0.4072812497615814, 0.01957806944847107, -0.4435722827911377], [-0.4391617178916931, -0.4657193124294281, -0.02117714285850525, -0.32276421785354614], [-0.40847188234329224, 0.2479807436466217, 0.2815563380718231, -0.024066835641860962], [-0.4599134624004364, -0.23827573657035828, 0.093295618891716, 0.10512197017669678]]}, "res2": {"shortcut": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768]], "sublayer_out": [[-0.38848263025283813, -0.4072812497615814, 0.01957806944847107, -0.4435722827911377], [-0.4391617178916931, -0.4657193124294281, -0.02117714285850525, -0.32276421785354614], [-0.40847188234329224, 0.2479807436466217, 0.2815563380718231, -0.024066835641860962], [-0.4599134624004364, -0.23827573657035828, 0.093295618891716, 0.10512197017669678]], "out": [[0.6975839734077454, -0.3123103976249695, 0.28432124853134155, -3.801008939743042], [2.9863011837005615, -0.5891178846359253, 1.6375160217285156, -1.1533124446868896], [-0.8104575276374817, -0.08120706677436829, -0.15661251544952393, 0.2618877589702606], [0.6497896909713745, -2.081195116043091, 1.9769306182861328, -0.23808354139328003]]}}], "output_stage": {"final_norm": {"eps": 1e-05, "in": [[0.6975839734077454, -0.3123103976249695, 0.28432124853134155, -3.801008939743042], [2.9863011837005615, -0.5891178846359253, 1.6375160217285156, -1.1533124446868896], [-0.8104575276374817, -0.08120706677436829, -0.15661251544952393, 0.2618877589702606], [0.6497896909713745, -2.081195116043091, 1.9769306182861328, -0.23808354139328003]], "mean": [-0.7828535437583923, 0.7203467488288879, -0.19659733772277832, 0.07686041295528412], "var": [3.1653075218200684, 2.8002612590789795, 0.15048664808273315, 2.173727035522461], "std": [1.779133915901184, 1.673401117324829, 0.3879389762878418, 1.4743598699569702], "norm_raw": [[0.8321113586425781, 0.26447877287864685, 0.5998282432556152, -1.696418285369873], [1.3541011810302734, -0.7825168967247009, 0.548086941242218, -1.1196712255477905], [-1.5823627710342407, 0.2974443733692169, 0.10306987911462784, 1.1818485260009766], [0.38859525322914124, -1.4637237787246704, 1.2887424230575562, -0.21361404657363892]], "out": [[0.8321113586425781, 0.26447877287864685, 0.5998282432556152, -1.696418285369873], [1.3541011810302734, -0.7825168967247009, 0.548086941242218, -1.1196712255477905], [-1.5823627710342407, 0.2974443733692169, 0.10306987911462784, 1.1818485260009766], [0.38859525322914124, -1.4637237787246704, 1.2887424230575562, -0.21361404657363892]], "post_mean": [2.9802322387695312e-08, 0.0, 0.0, -4.470348358154297e-08], "post_var": [0.9999968409538269, 0.9999964237213135, 0.9999336004257202, 0.9999954104423523]}, "logits_all": [[-0.05280408263206482, -0.13799816370010376, 0.08122526109218597, 0.5582327842712402, -0.4036131799221039, -0.4245571494102478], [0.37326234579086304, -0.09348241984844208, -0.078376904129982, 0.08696630597114563, -0.6369394063949585, -0.9999055862426758], [-0.4557268023490906, 0.34817785024642944, 0.28195106983184814, -0.18575993180274963, 0.5928467512130737, 0.708187460899353], [0.1631634682416916, 0.3882068395614624, 0.24784323573112488, -0.26965972781181335, -0.4261588752269745, -1.0972665548324585]], "probs_all": [[0.15878702700138092, 0.1458195447921753, 0.18156129121780396, 0.2925398051738739, 0.11180482804775238, 0.10948754847049713], [0.2753218412399292, 0.17263783514499664, 0.17526543140411377, 0.20677778124809265, 0.10025721788406372, 0.06973990797996521], [0.07879436016082764, 0.17604611814022064, 0.16476483643054962, 0.10321439057588577, 0.22484581172466278, 0.25233450531959534], [0.20713986456394196, 0.25941720604896545, 0.225444495677948, 0.1343664824962616, 0.1149011105298996, 0.05873079597949982]]}, "prediction": {"last_token_label": "t3[ID=5:'am']", "logits_last": [0.1631634682416916, 0.3882068395614624, 0.24784323573112488, -0.26965972781181335, -0.4261588752269745, -1.0972665548324585], "probs_last": [0.20713986456394196, 0.25941720604896545, 0.225444495677948, 0.1343664824962616, 0.1149011105298996, 0.05873079597949982], "candidates": [{"id": 0, "token": "\u003c|unk|\u003e", "logit": 0.1631634682416916, "prob": 0.20713986456394196, "is_selected": false}, {"id": 1, "token": "\u003c|endoftext|\u003e", "logit": 0.3882068395614624, "prob": 0.25941720604896545, "is_selected": true}, {"id": 2, "token": "Hello", "logit": 0.24784323573112488, "prob": 0.225444495677948, "is_selected": false}, {"id": 3, "token": ",", "logit": -0.26965972781181335, "prob": 0.1343664824962616, "is_selected": false}, {"id": 4, "token": "I", "logit": -0.4261588752269745, "prob": 0.1149011105298996, "is_selected": false}, {"id": 5, "token": "am", "logit": -1.0972665548324585, "prob": 0.05873079597949982, "is_selected": false}], "next_token_id": 1, "next_token_str": "\u003c|endoftext|\u003e", "updated_ids": [2, 3, 4, 5, 1], "updated_text": "Hello, I am \u003c|endoftext|\u003e"}}, {"step_num": 2, "seq_len": 5, "full_seq_len": 5, "context_start": 0, "reusable_prefix_len": 4, "input_ids": [2, 3, 4, 5, 1], "input_tokens": ["Hello", ",", "I", "am", "\u003c|endoftext|\u003e"], "token_labels": ["t0[ID=2:'Hello']", "t1[ID=3:',']", "t2[ID=4:'I']", "t3[ID=5:'am']", "t4[ID=1:'\u003c|endoftext|\u003e']"], "input_text": "Hello, I am \u003c|endoftext|\u003e", "full_text": "Hello, I am \u003c|endoftext|\u003e", "training": false, "embeddings": {"input_ids": [2, 3, 4, 5, 1], "pos_indices": [0, 1, 2, 3, 4], "tok_embeds": [[-0.16056378185749054, -0.4014880061149597, 0.6957241296768188, -1.8060526847839355], [1.8959673643112183, -0.17504090070724487, 1.368908166885376, -1.603270173072815], [-0.7848533391952515, -1.4095724821090698, -0.4076268672943115, 0.7953261137008667], [0.9985424876213074, 0.22124935686588287, 1.831893801689148, -0.3378387987613678], [0.3486051857471466, 0.6603409647941589, -0.21963761746883392, -0.3791698217391968]], "pos_embeds": [[0.9624210000038147, 0.2492084950208664, -0.48450207710266113, -2.092914342880249], [1.311051845550537, -0.21993155777454376, 0.21895253658294678, 0.2045143097639084], [0.5146290063858032, 0.99376380443573, -0.2587334215641022, -1.0825512409210205], [0.10363743454217911, -2.1996476650238037, -0.08849014341831207, -0.5611999034881592], [0.6715549826622009, 0.6932953000068665, -0.9487248659133911, -0.07650723308324814]], "x_emb": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [1.02016019821167, 1.3536362648010254, -1.1683624982833862, -0.4556770622730255]], "x_after_drop": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [1.02016019821167, 1.3536362648010254, -1.1683624982833862, -0.4556770622730255]]}, "blocks": [{"block_idx": 0, "block_in": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [1.02016019821167, 1.3536362648010254, -1.1683624982833862, -0.4556770622730255]], "norm1": {"eps": 1e-05, "in": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [1.02016019821167, 1.3536362648010254, -1.1683624982833862, -0.4556770622730255]], "mean": [-0.7595418095588684, 0.7502878904342651, -0.4099045991897583, -0.007963359355926514, 0.1874392330646515], "var": [3.4012768268585205, 3.166767120361328, 0.025091297924518585, 2.2440834045410156, 1.0763092041015625], "std": [1.8442578315734863, 1.7795441150665283, 0.15843389928340912, 1.4980298280715942, 1.037458062171936], "norm_raw": [[0.8466272950172424, 0.32927191257476807, 0.5263710021972656, -1.702270269393921], [1.3805396556854248, -0.6435695290565491, 0.4706670641899109, -1.2076373100280762], [0.8816311955451965, -0.03726524859666824, -1.6186918020248413, 0.7743259072303772], [0.7410688400268555, -1.315350890159607, 1.1691136360168457, -0.5948314666748047], [0.8026551008224487, 1.1240907907485962, -1.3068495988845825, -0.6198961734771729]], "out": [[0.8466272950172424, 0.32927191257476807, 0.5263710021972656, -1.702270269393921], [1.3805396556854248, -0.6435695290565491, 0.4706670641899109, -1.2076373100280762], [0.8816311955451965, -0.03726524859666824, -1.6186918020248413, 0.7743259072303772], [0.7410688400268555, -1.315350890159607, 1.1691136360168457, -0.5948314666748047], [0.8026551008224487, 1.1240907907485962, -1.3068495988845825, -0.6198961734771729]], "post_mean": [0.0, -2.9802322387695312e-08, 1.4901161193847656e-08, 2.9802322387695312e-08, 2.9802322387695312e-08], "post_var": [0.999997079372406, 0.9999967217445374, 0.9996014833450317, 0.9999955296516418, 0.9999906420707703]}, "att": {"scale_factor": 1.4142135623730951, "q_merged": [[-0.6032944917678833, 0.33472490310668945, -1.1622031927108765, -0.5680581331253052], [0.15752479434013367, 0.4119139611721039, -0.9027819037437439, -0.37907493114471436], [0.5202107429504395, 0.008029554039239883, 0.5791224241256714, 1.1554509401321411], [0.5499383807182312, 0.29097291827201843, -0.5582166910171509, -0.7038651704788208], [-0.5643166899681091, 0.10757500678300858, -0.292583167552948, 0.6793228983879089]], "k_merged": [[-0.03735140338540077, 0.9138591885566711, 0.6955633163452148, -0.8958466053009033], [-0.2267654538154602, 0.7730453014373779, 1.1382699012756348, -0.6105250120162964], [0.5257905721664429, -0.312519907951355, 0.06244753301143646, 0.1937847137451172], [-0.6318080425262451, 0.4506572484970093, 1.015433430671692, -0.1449391096830368], [0.7059960961341858, 0.3109539747238159, -0.016446039080619812, -0.5685187578201294]], "v_merged": [[0.8318683505058289, 0.0574541911482811, -0.9444437623023987, 0.5556454062461853], [0.819585382938385, 0.27394360303878784, -1.0030937194824219, 0.1634760946035385], [-0.5545947551727295, 0.41507309675216675, -0.2809954583644867, -1.1189850568771362], [0.7535890936851501, 0.11541213095188141, -0.4175843298435211, 0.35970914363861084], [-0.10868619382381439, 0.23212912678718567, -0.7271979451179504, -0.4427465498447418]], "heads": [{"head_idx": 0, "q": [[-0.6032944917678833, 0.33472490310668945], [0.15752479434013367, 0.4119139611721039], [0.5202107429504395, 0.008029554039239883], [0.5499383807182312, 0.29097291827201843], [-0.5643166899681091, 0.10757500678300858]], "k": [[-0.03735140338540077, 0.9138591885566711], [-0.2267654538154602, 0.7730453014373779], [0.5257905721664429, -0.312519907951355], [-0.6318080425262451, 0.4506572484970093], [0.7059960961341858, 0.3109539747238159]], "v": [[0.8318683505058289, 0.0574541911482811], [0.819585382938385, 0.27394360303878784], [-0.5545947551727295, 0.41507309675216675], [0.7535890936851501, 0.11541213095188141], [-0.10868619382381439, 0.23212912678718567]], "raw_scores": [[0.3284253180027008, 0.39556384086608887, -0.4218147397041321, 0.5320125222206116, -0.32183951139450073], [0.3705475628376007, 0.28270697593688965, -0.04590626060962677, 0.08610657602548599, 0.23929816484451294], [-0.012092720717191696, -0.11175861954689026, 0.2710125148296356, -0.32505476474761963, 0.3697635531425476], [0.24536730349063873, 0.1002282202243805, 0.19821758568286896, -0.21632644534111023, 0.47873353958129883], [0.11938642710447311, 0.2111278921365738, -0.3303317427635193, 0.40501928329467773, -0.36495450139045715]], "unmasked_scaled_scores": [[0.23223178088665009, 0.27970588207244873, -0.29826807975769043, 0.3761896789073944, -0.2275748997926712], [0.2620167136192322, 0.19990402460098267, -0.03246062994003296, 0.06088654324412346, 0.16920936107635498], [-0.008550845086574554, -0.0790252760052681, 0.19163478910923004, -0.22984842956066132, 0.26146233081817627], [0.1735008805990219, 0.07087205350399017, 0.14016100764274597, -0.15296590328216553, 0.3385157287120819], [0.08441895246505737, 0.14928996562957764, -0.2335798144340515, 0.28639188408851624, -0.25806179642677307]], "mask_bool": [[false, true, true, true, true], [false, false, true, true, true], [false, false, false, true, true], [false, false, false, false, true], [false, false, false, false, false]], "masked_scores": [[0.23223178088665009, "-Infinity", "-Infinity", "-Infinity", "-Infinity"], [0.2620167136192322, 0.19990402460098267, "-Infinity", "-Infinity", "-Infinity"], [-0.008550845086574554, -0.0790252760052681, 0.19163478910923004, "-Infinity", "-Infinity"], [0.1735008805990219, 0.07087205350399017, 0.14016100764274597, -0.15296590328216553, "-Infinity"], [0.08441895246505737, 0.14928996562957764, -0.2335798144340515, 0.28639188408851624, -0.25806179642677307]], "attn_weights": [[1.0, 0.0, 0.0, 0.0, 0.0], [0.5155231952667236, 0.48447683453559875, 0.0, 0.0, 0.0], [0.31709983944892883, 0.29552170634269714, 0.3873785138130188, 0.0, 0.0], [0.27846312522888184, 0.2513023614883423, 0.26933225989341736, 0.2009023278951645, 0.0], [0.21148590743541718, 0.22565999627113342, 0.15387792885303497, 0.2588196098804474, 0.1501564383506775]], "context_head": [[0.8318683505058289, 0.0574541911482811], [0.8259176015853882, 0.1623382866382599], [0.2911525368690491, 0.2599653899669647], [0.4396359920501709, 0.21982067823410034], [0.45425987243652344, 0.20256605744361877]]}, {"head_idx": 1, "q": [[-1.1622031927108765, -0.5680581331253052], [-0.9027819037437439, -0.37907493114471436], [0.5791224241256714, 1.1554509401321411], [-0.5582166910171509, -0.7038651704788208], [-0.292583167552948, 0.6793228983879089]], "k": [[0.6955633163452148, -0.8958466053009033], [1.1382699012756348, -0.6105250120162964], [0.06244753301143646, 0.1937847137451172], [1.015433430671692, -0.1449391096830368], [-0.016446039080619812, -0.5685187578201294]], "v": [[-0.9444437623023987, 0.5556454062461853], [-1.0030937194824219, 0.1634760946035385], [-0.2809954583644867, -1.1189850568771362], [-0.4175843298435211, 0.35970914363861084], [-0.7271979451179504, -0.4427465498447418]], "raw_scores": [[-0.2994929552078247, -0.976087212562561, -0.18265770375728607, -1.0978062152862549, 0.34206533432006836], [-0.2883489727973938, -0.7961747646331787, -0.12983542680740356, -0.8617721199989319, 0.23035839200019836], [-0.6322904825210571, -0.046234071254730225, 0.2600734829902649, 0.42059022188186646, -0.6664198040962219], [0.24228015542030334, -0.2056739628314972, -0.17125757038593292, -0.46481430530548096, 0.4093410074710846], [-0.8120791912078857, -0.7477822303771973, 0.11337129026651382, -0.3955591917037964, -0.38139599561691284]], "unmasked_scaled_scores": [[-0.21177349984645844, -0.6901978850364685, -0.12915849685668945, -0.7762662172317505, 0.2418767213821411], [-0.2038935124874115, -0.562980592250824, -0.09180751442909241, -0.609364926815033, 0.16288799047470093], [-0.44709688425064087, -0.032692424952983856, 0.18389973044395447, 0.29740220308303833, -0.4712299704551697], [0.1713179498910904, -0.1454334557056427, -0.1210973933339119, -0.3286733627319336, 0.2894478142261505], [-0.5742267370223999, -0.5287619233131409, 0.08016560971736908, -0.2797026038169861, -0.2696877121925354]], "mask_bool": [[false, true, true, true, true], [false, false, true, true, true], [false, false, false, true, true], [false, false, false, false, true], [false, false, false, false, false]], "masked_scores": [[-0.21177349984645844, "-Infinity", "-Infinity", "-Infinity", "-Infinity"], [-0.2038935124874115, -0.562980592250824, "-Infinity", "-Infinity", "-Infinity"], [-0.44709688425064087, -0.032692424952983856, 0.18389973044395447, "-Infinity", "-Infinity"], [0.1713179498910904, -0.1454334557056427, -0.1210973933339119, -0.3286733627319336, "-Infinity"], [-0.5742267370223999, -0.5287619233131409, 0.08016560971736908, -0.2797026038169861, -0.2696877121925354]], "attn_weights": [[1.0, 0.0, 0.0, 0.0, 0.0], [0.5888194441795349, 0.4111805856227875, 0.0, 0.0, 0.0], [0.2276373654603958, 0.3445221185684204, 0.4278405010700226, 0.0, 0.0], [0.324516624212265, 0.23641419410705566, 0.24223816394805908, 0.19683098793029785, 0.0], [0.1499481052160263, 0.1569228172302246, 0.28849610686302185, 0.2013034224510193, 0.20332957804203033]], "context_head": [[-0.9444437623023987, 0.5556454062461853], [-0.9685595035552979, 0.39439302682876587], [-0.6807999014854431, -0.2959403395652771], [-0.6938946843147278, 0.018705256283283234], [-0.6120139360427856, -0.23146450519561768]]}], "context_merged": [[0.8318683505058289, 0.0574541911482811, -0.9444437623023987, 0.5556454062461853], [0.8259176015853882, 0.1623382866382599, -0.9685595035552979, 0.39439302682876587], [0.2911525368690491, 0.2599653899669647, -0.6807999014854431, -0.2959403395652771], [0.4396359920501709, 0.21982067823410034, -0.6938946843147278, 0.018705256283283234], [0.45425987243652344, 0.20256605744361877, -0.6120139360427856, -0.23146450519561768]], "out_proj_out": [[0.28420940041542053, 0.24725037813186646, 0.05352112650871277, 0.5415304899215698], [0.2184436321258545, 0.27157390117645264, 0.07083243876695633, 0.5682076215744019], [-0.13176129758358002, 0.08662086725234985, 0.22819140553474426, 0.5731797218322754], [0.007523242384195328, 0.13547903299331665, 0.14023131132125854, 0.5558331608772278], [-0.012198396027088165, 0.08127762377262115, 0.22035500407218933, 0.600248396396637]]}, "res1": {"shortcut": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [1.02016019821167, 1.3536362648010254, -1.1683624982833862, -0.4556770622730255]], "sublayer_out": [[0.28420940041542053, 0.24725037813186646, 0.05352112650871277, 0.5415304899215698], [0.2184436321258545, 0.27157390117645264, 0.07083243876695633, 0.5682076215744019], [-0.13176129758358002, 0.08662086725234985, 0.22819140553474426, 0.5731797218322754], [0.007523242384195328, 0.13547903299331665, 0.14023131132125854, 0.5558331608772278], [-0.012198396027088165, 0.08127762377262115, 0.22035500407218933, 0.600248396396637]], "out": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768], [1.0079617500305176, 1.4349138736724854, -0.9480074644088745, 0.14457133412361145]]}, "norm2": {"eps": 1e-05, "in": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768], [1.0079617500305176, 1.4349138736724854, -0.9480074644088745, 0.14457133412361145]], "mean": [-0.4779140055179596, 1.0325523614883423, -0.22084692120552063, 0.20180334150791168, 0.40985986590385437], "var": [2.904355764389038, 2.7313599586486816, 0.08715639263391495, 2.032691478729248, 0.8306608200073242], "std": [1.704219937324524, 1.6526856422424316, 0.29523953795433044, 1.425728440284729, 0.911411464214325], "norm_raw": [[0.917710542678833, 0.3361566364765167, 0.43577542901039124, -1.6896425485610962], [1.4478920698165894, -0.6994378566741943, 0.3788626194000244, -1.1273170709609985], [-0.6135314106941223, -0.36695927381515503, -0.7360868453979492, 1.7165772914886475], [0.6367971897125244, -1.4341601133346558, 1.1796298027038574, -0.38226693868637085], [0.6562369465827942, 1.1246885061264038, -1.4898511171340942, -0.29107439517974854]], "out": [[0.917710542678833, 0.3361566364765167, 0.43577542901039124, -1.6896425485610962], [1.4478920698165894, -0.6994378566741943, 0.3788626194000244, -1.1273170709609985], [-0.6135314106941223, -0.36695927381515503, -0.7360868453979492, 1.7165772914886475], [0.6367971897125244, -1.4341601133346558, 1.1796298027038574, -0.38226693868637085], [0.6562369465827942, 1.1246885061264038, -1.4898511171340942, -0.29107439517974854]], "post_mean": [0.0, -5.960464477539063e-08, -5.960464477539063e-08, -1.4901161193847656e-08, 0.0], "post_var": [0.999996542930603, 0.9999963641166687, 0.9998853206634521, 0.9999951124191284, 0.9999879598617554]}, "ffn": {"fc1_out": [[-0.27557629346847534, -0.0005783438682556152, -0.5526624917984009, -1.0006405115127563, -0.3686601519584656, -0.5285336971282959, 1.1998788118362427, 0.25145745277404785, -0.21367454528808594, 0.5893843770027161, -0.9525944590568542, 0.8478454351425171, 0.12826389074325562, -0.3391949534416199, 0.4416061043739319, -0.5130124092102051], [0.03279278427362442, 0.11499366164207458, -0.6852205991744995, -1.0242009162902832, -0.5685223937034607, -0.4717903733253479, 0.7766826152801514, 0.009149529039859772, -0.2630265951156616, 0.2863704562187195, -0.8235867023468018, 1.2878836393356323, -0.2965835928916931, 0.1246594786643982, 0.22588329017162323, -0.7167485952377319], [0.25225335359573364, 0.6345599889755249, 0.22641152143478394, 0.9482476115226746, 0.914240837097168, 0.005861341953277588, -0.8426206111907959, -0.38279810547828674, 0.42443859577178955, -1.2472784519195557, 0.970686137676239, -0.5132900476455688, -0.7776928544044495, -0.45390650629997253, -0.15300840139389038, 0.10154134035110474], [-0.08201480656862259, 0.3048478662967682, -0.5277246236801147, -0.9427512288093567, -0.9943782091140747, -0.7153201103210449, -0.0801209807395935, -0.5411219596862793, 0.667029857635498, 0.21708300709724426, -0.42681893706321716, 0.6551846861839294, -1.2281467914581299, 0.662463366985321, 0.3080179691314697, -0.39017200469970703], [0.17155928909778595, 0.1892230063676834, -0.1280440390110016, 0.3716955780982971, 1.2309740781784058, 0.17832186818122864, 0.9326376914978027, 0.5817261934280396, -0.9456414580345154, -0.6046675443649292, -0.06800424307584763, 0.5090867280960083, 0.8190391659736633, -1.2930922508239746, -0.04384201765060425, -0.4124964773654938]], "gelu_out": [[-0.10787249356508255, -0.0002890384930651635, -0.16043347120285034, -0.15875482559204102, -0.13131877779960632, -0.15782244503498077, 1.0615673065185547, 0.15068958699703217, -0.08876116573810577, 0.4256214201450348, -0.1624559760093689, 0.6796503663063049, 0.07067715376615524, -0.12456706911325455, 0.2961358428001404, -0.15595997869968414], [0.016825323924422264, 0.0627605989575386, -0.1690286248922348, -0.1567310094833374, -0.1619652956724167, -0.15029719471931458, 0.6067662835121155, 0.004608160816133022, -0.10422974824905396, 0.1754578948020935, -0.1689986288547516, 1.1602915525436401, -0.11371023952960968, 0.06851319968700409, 0.13312436640262604, -0.16976042091846466], [0.1512441188097, 0.4677210748195648, 0.1334821879863739, 0.7854870557785034, 0.7492852210998535, 0.0029443767853081226, -0.16838626563549042, -0.13434351980686188, 0.2819778323173523, -0.13261885941028595, 0.8095532059669495, -0.15599456429481506, -0.16990582644939423, -0.14750812947750092, -0.06720083206892014, 0.05487693101167679], [-0.038326967507600784, 0.18892954289913177, -0.15772894024848938, -0.1631380021572113, -0.15927058458328247, -0.16973727941513062, -0.03750228136777878, -0.15922734141349792, 0.4986400008201599, 0.127194344997406, -0.14288964867591858, 0.4872986674308777, -0.13494229316711426, 0.49425941705703735, 0.19126580655574799, -0.13586658239364624], [0.09746392071247101, 0.10881056636571884, -0.05749917030334473, 0.23971572518348694, 1.0963730812072754, 0.10177953541278839, 0.7688275575637817, 0.4185948073863983, -0.16294057667255402, -0.1649266481399536, -0.032158609479665756, 0.35362088680267334, 0.6499141454696655, -0.12693922221660614, -0.021154439076781273, -0.14025220274925232]], "fc2_out": [[-0.38848263025283813, -0.4072812497615814, 0.01957806944847107, -0.4435722827911377], [-0.4391617178916931, -0.4657193124294281, -0.02117714285850525, -0.32276421785354614], [-0.40847188234329224, 0.2479807436466217, 0.2815563380718231, -0.024066835641860962], [-0.4599134624004364, -0.23827573657035828, 0.093295618891716, 0.10512197017669678], [-0.1934598833322525, 0.02054266631603241, 0.05659225583076477, -0.5071088075637817]]}, "res2": {"shortcut": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768], [1.0079617500305176, 1.4349138736724854, -0.9480074644088745, 0.14457133412361145]], "sublayer_out": [[-0.38848263025283813, -0.4072812497615814, 0.01957806944847107, -0.4435722827911377], [-0.4391617178916931, -0.4657193124294281, -0.02117714285850525, -0.32276421785354614], [-0.40847188234329224, 0.2479807436466217, 0.2815563380718231, -0.024066835641860962], [-0.4599134624004364, -0.23827573657035828, 0.093295618891716, 0.10512197017669678], [-0.1934598833322525, 0.02054266631603241, 0.05659225583076477, -0.5071088075637817]], "out": [[0.6975839734077454, -0.3123103976249695, 0.28432124853134155, -3.801008939743042], [2.9863011837005615, -0.5891178846359253, 1.6375160217285156, -1.1533124446868896], [-0.8104575276374817, -0.08120706677436829, -0.15661251544952393, 0.2618877589702606], [0.6497896909713745, -2.081195116043091, 1.9769306182861328, -0.23808354139328003], [0.8145018815994263, 1.4554564952850342, -0.8914152383804321, -0.3625374734401703]]}}], "output_stage": {"final_norm": {"eps": 1e-05, "in": [[0.6975839734077454, -0.3123103976249695, 0.28432124853134155, -3.801008939743042], [2.9863011837005615, -0.5891178846359253, 1.6375160217285156, -1.1533124446868896], [-0.8104575276374817, -0.08120706677436829, -0.15661251544952393, 0.2618877589702606], [0.6497896909713745, -2.081195116043091, 1.9769306182861328, -0.23808354139328003], [0.8145018815994263, 1.4554564952850342, -0.8914152383804321, -0.3625374734401703]], "mean": [-0.7828535437583923, 0.7203467488288879, -0.19659733772277832, 0.07686041295528412, 0.2540014386177063], "var": [3.1653075218200684, 2.8002612590789795, 0.15048664808273315, 2.173727035522461, 0.8624386191368103], "std": [1.779133915901184, 1.673401117324829, 0.3879389762878418, 1.4743598699569702, 0.9286811351776123], "norm_raw": [[0.8321113586425781, 0.26447877287864685, 0.5998282432556152, -1.696418285369873], [1.3541011810302734, -0.7825168967247009, 0.548086941242218, -1.1196712255477905], [-1.5823627710342407, 0.2974443733692169, 0.10306987911462784, 1.1818485260009766], [0.38859525322914124, -1.4637237787246704, 1.2887424230575562, -0.21361404657363892], [0.6035445332527161, 1.2937219142913818, -1.2333799600601196, -0.6638864874839783]], "out": [[0.8321113586425781, 0.26447877287864685, 0.5998282432556152, -1.696418285369873], [1.3541011810302734, -0.7825168967247009, 0.548086941242218, -1.1196712255477905], [-1.5823627710342407, 0.2974443733692169, 0.10306987911462784, 1.1818485260009766], [0.38859525322914124, -1.4637237787246704, 1.2887424230575562, -0.21361404657363892], [0.6035445332527161, 1.2937219142913818, -1.2333799600601196, -0.6638864874839783]], "post_mean": [2.9802322387695312e-08, 0.0, 0.0, -4.470348358154297e-08, -1.4901161193847656e-08], "post_var": [0.9999968409538269, 0.9999964237213135, 0.9999336004257202, 0.9999954104423523, 0.9999884366989136]}, "logits_all": [[-0.05280408263206482, -0.13799816370010376, 0.08122526109218597, 0.5582327842712402, -0.4036131799221039, -0.4245571494102478], [0.37326234579086304, -0.09348241984844208, -0.078376904129982, 0.08696630597114563, -0.6369394063949585, -0.9999055862426758], [-0.4557268023490906, 0.34817785024642944, 0.28195106983184814, -0.18575993180274963, 0.5928467512130737, 0.708187460899353], [0.1631634682416916, 0.3882068395614624, 0.24784323573112488, -0.26965972781181335, -0.4261588752269745, -1.0972665548324585], [0.08626921474933624, -0.5878384113311768, -0.38643378019332886, 0.43693751096725464, 0.03498591482639313, 0.6214408874511719]], "probs_all": [[0.15878702700138092, 0.1458195447921753, 0.18156129121780396, 0.2925398051738739, 0.11180482804775238, 0.10948754847049713], [0.2753218412399292, 0.17263783514499664, 0.17526543140411377, 0.20677778124809265, 0.10025721788406372, 0.06973990797996521], [0.07879436016082764, 0.17604611814022064, 0.16476483643054962, 0.10321439057588577, 0.22484581172466278, 0.25233450531959534], [0.20713986456394196, 0.25941720604896545, 0.225444495677948, 0.1343664824962616, 0.1149011105298996, 0.05873079597949982], [0.16101260483264923, 0.08205379545688629, 0.10036160051822662, 0.22864051163196564, 0.1529635190963745, 0.27496790885925293]]}, "prediction": {"last_token_label": "t4[ID=1:'\u003c|endoftext|\u003e']", "logits_last": [0.08626921474933624, -0.5878384113311768, -0.38643378019332886, 0.43693751096725464, 0.03498591482639313, 0.6214408874511719], "probs_last": [0.16101260483264923, 0.08205379545688629, 0.10036160051822662, 0.22864051163196564, 0.1529635190963745, 0.27496790885925293], "candidates": [{"id": 0, "token": "\u003c|unk|\u003e", "logit": 0.08626921474933624, "prob": 0.16101260483264923, "is_selected": false}, {"id": 1, "token": "\u003c|endoftext|\u003e", "logit": -0.5878384113311768, "prob": 0.08205379545688629, "is_selected": false}, {"id": 2, "token": "Hello", "logit": -0.38643378019332886, "prob": 0.10036160051822662, "is_selected": false}, {"id": 3, "token": ",", "logit": 0.43693751096725464, "prob": 0.22864051163196564, "is_selected": false}, {"id": 4, "token": "I", "logit": 0.03498591482639313, "prob": 0.1529635190963745, "is_selected": false}, {"id": 5, "token": "am", "logit": 0.6214408874511719, "prob": 0.27496790885925293, "is_selected": true}], "next_token_id": 5, "next_token_str": "am", "updated_ids": [2, 3, 4, 5, 1, 5], "updated_text": "Hello, I am \u003c|endoftext|\u003e am"}}], "comparisons": {"invariance_checks": [{"name": "输入嵌入 x = tok_emb + pos_emb", "max_diff": 0.0, "passed": true}, {"name": "Block 0 Pre-LN 1 输出", "max_diff": 0.0, "passed": true}, {"name": "Block 0 MHA Queries", "max_diff": 0.0, "passed": true}, {"name": "Block 0 MHA Keys", "max_diff": 0.0, "passed": true}, {"name": "Block 0 MHA Values", "max_diff": 0.0, "passed": true}, {"name": "Block 0 Head 0 注意力权重前 4×4 子矩阵", "max_diff": 0.0, "passed": true}, {"name": "Block 0 Head 1 注意力权重前 4×4 子矩阵", "max_diff": 0.0, "passed": true}, {"name": "Block 0 MHA 多头拼接", "max_diff": 0.0, "passed": true}, {"name": "Block 0 MHA 输出投影", "max_diff": 0.0, "passed": true}, {"name": "Block 0 残差连接 1", "max_diff": 0.0, "passed": true}, {"name": "Block 0 Pre-LN 2", "max_diff": 0.0, "passed": true}, {"name": "Block 0 残差连接 2", "max_diff": 0.0, "passed": true}, {"name": "Block 0 FFN 降维输出", "max_diff": 0.0, "passed": true}, {"name": "Final LayerNorm 输出", "max_diff": 0.0, "passed": true}, {"name": "词表预测 Logits 前 4 个位置", "max_diff": 0.0, "passed": true}], "invariance": {"status": "verified", "reason": "所有已记录阶段均在容差内一致", "prefix_len": 4, "step_a": 1, "step_b": 2, "seq_len_a": 4, "seq_len_b": 5, "tolerance": 1e-06}, "same_token_diff_pos": {"available": true, "reason": "", "source": "fixed_input", "input_text": "Hello, I am I", "input_ids": [2, 3, 4, 5, 4], "input_tokens": ["Hello", ",", "I", "am", "I"], "token_labels": ["t0[ID=2:'Hello']", "t1[ID=3:',']", "t2[ID=4:'I']", "t3[ID=5:'am']", "t4[ID=4:'I']"], "pos_a": 2, "pos_b": 4, "token_id": 4, "token_str": "I", "prediction_a": {"id": 5, "token": "am"}, "prediction_b": {"id": 5, "token": "am"}, "token_embeddings_equal": true, "position_embeddings_equal": false, "logits_equal": false, "trace": {"training": false, "embeddings": {"input_ids": [2, 3, 4, 5, 4], "pos_indices": [0, 1, 2, 3, 4], "tok_embeds": [[-0.16056378185749054, -0.4014880061149597, 0.6957241296768188, -1.8060526847839355], [1.8959673643112183, -0.17504090070724487, 1.368908166885376, -1.603270173072815], [-0.7848533391952515, -1.4095724821090698, -0.4076268672943115, 0.7953261137008667], [0.9985424876213074, 0.22124935686588287, 1.831893801689148, -0.3378387987613678], [-0.7848533391952515, -1.4095724821090698, -0.4076268672943115, 0.7953261137008667]], "pos_embeds": [[0.9624210000038147, 0.2492084950208664, -0.48450207710266113, -2.092914342880249], [1.311051845550537, -0.21993155777454376, 0.21895253658294678, 0.2045143097639084], [0.5146290063858032, 0.99376380443573, -0.2587334215641022, -1.0825512409210205], [0.10363743454217911, -2.1996476650238037, -0.08849014341831207, -0.5611999034881592], [0.6715549826622009, 0.6932953000068665, -0.9487248659133911, -0.07650723308324814]], "x_emb": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [-0.11329835653305054, -0.7162771821022034, -1.3563517332077026, 0.7188189029693604]], "x_after_drop": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [-0.11329835653305054, -0.7162771821022034, -1.3563517332077026, 0.7188189029693604]]}, "blocks": [{"block_idx": 0, "block_in": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [-0.11329835653305054, -0.7162771821022034, -1.3563517332077026, 0.7188189029693604]], "norm1": {"eps": 1e-05, "in": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [-0.11329835653305054, -0.7162771821022034, -1.3563517332077026, 0.7188189029693604]], "mean": [-0.7595418095588684, 0.7502878904342651, -0.4099045991897583, -0.007963359355926514, -0.36677712202072144], "var": [3.4012768268585205, 3.166767120361328, 0.025091297924518585, 2.2440834045410156, 0.5860446095466614], "std": [1.8442578315734863, 1.7795441150665283, 0.15843389928340912, 1.4980298280715942, 0.7655420303344727], "norm_raw": [[0.8466272950172424, 0.32927191257476807, 0.5263710021972656, -1.702270269393921], [1.3805396556854248, -0.6435695290565491, 0.4706670641899109, -1.2076373100280762], [0.8816311955451965, -0.03726524859666824, -1.6186918020248413, 0.7743259072303772], [0.7410688400268555, -1.315350890159607, 1.1691136360168457, -0.5948314666748047], [0.3311101794242859, -0.4565393626689911, -1.2926456928253174, 1.4180750846862793]], "out": [[0.8466272950172424, 0.32927191257476807, 0.5263710021972656, -1.702270269393921], [1.3805396556854248, -0.6435695290565491, 0.4706670641899109, -1.2076373100280762], [0.8816311955451965, -0.03726524859666824, -1.6186918020248413, 0.7743259072303772], [0.7410688400268555, -1.315350890159607, 1.1691136360168457, -0.5948314666748047], [0.3311101794242859, -0.4565393626689911, -1.2926456928253174, 1.4180750846862793]], "post_mean": [0.0, -2.9802322387695312e-08, 1.4901161193847656e-08, 2.9802322387695312e-08, 5.960464477539063e-08], "post_var": [0.999997079372406, 0.9999967217445374, 0.9996014833450317, 0.9999955296516418, 0.999983012676239]}, "att": {"scale_factor": 1.4142135623730951, "q_merged": [[-0.6032944917678833, 0.33472490310668945, -1.1622031927108765, -0.5680581331253052], [0.15752479434013367, 0.4119139611721039, -0.9027819037437439, -0.37907493114471436], [0.5202107429504395, 0.008029554039239883, 0.5791224241256714, 1.1554509401321411], [0.5499383807182312, 0.29097291827201843, -0.5582166910171509, -0.7038651704788208], [0.829500138759613, -0.1257440149784088, 0.9777657985687256, 1.054014801979065]], "k_merged": [[-0.03735140338540077, 0.9138591885566711, 0.6955633163452148, -0.8958466053009033], [-0.2267654538154602, 0.7730453014373779, 1.1382699012756348, -0.6105250120162964], [0.5257905721664429, -0.312519907951355, 0.06244753301143646, 0.1937847137451172], [-0.6318080425262451, 0.4506572484970093, 1.015433430671692, -0.1449391096830368], [0.2985635995864868, -0.6591385006904602, -0.150206059217453, 0.6168152689933777]], "v_merged": [[0.8318683505058289, 0.0574541911482811, -0.9444437623023987, 0.5556454062461853], [0.819585382938385, 0.27394360303878784, -1.0030937194824219, 0.1634760946035385], [-0.5545947551727295, 0.41507309675216675, -0.2809954583644867, -1.1189850568771362], [0.7535890936851501, 0.11541213095188141, -0.4175843298435211, 0.35970914363861084], [-0.7392089366912842, 0.3019670844078064, 0.235650897026062, -1.083890438079834]], "heads": [{"head_idx": 0, "q": [[-0.6032944917678833, 0.33472490310668945], [0.15752479434013367, 0.4119139611721039], [0.5202107429504395, 0.008029554039239883], [0.5499383807182312, 0.29097291827201843], [0.829500138759613, -0.1257440149784088]], "k": [[-0.03735140338540077, 0.9138591885566711], [-0.2267654538154602, 0.7730453014373779], [0.5257905721664429, -0.312519907951355], [-0.6318080425262451, 0.4506572484970093], [0.2985635995864868, -0.6591385006904602]], "v": [[0.8318683505058289, 0.0574541911482811], [0.819585382938385, 0.27394360303878784], [-0.5545947551727295, 0.41507309675216675], [0.7535890936851501, 0.11541213095188141], [-0.7392089366912842, 0.3019670844078064]], "raw_scores": [[0.3284253180027008, 0.39556384086608887, -0.4218147397041321, 0.5320125222206116, -0.40075182914733887], [0.3705475628376007, 0.28270697593688965, -0.04590626060962677, 0.08610657602548599, -0.22447717189788818], [-0.012092720717191696, -0.11175861954689026, 0.2710125148296356, -0.32505476474761963, 0.15002340078353882], [0.24536730349063873, 0.1002282202243805, 0.19821758568286896, -0.21632644534111023, -0.027599871158599854], [-0.145895317196846, -0.28530779480934143, 0.4754408597946167, -0.5807523131370544, 0.3305412828922272]], "unmasked_scaled_scores": [[0.23223178088665009, 0.27970588207244873, -0.29826807975769043, 0.3761896789073944, -0.2833743393421173], [0.2620167136192322, 0.19990402460098267, -0.03246062994003296, 0.06088654324412346, -0.15872932970523834], [-0.008550845086574554, -0.0790252760052681, 0.19163478910923004, -0.22984842956066132, 0.10608256608247757], [0.1735008805990219, 0.07087205350399017, 0.14016100764274597, -0.15296590328216553, -0.019516056403517723], [-0.10316357016563416, -0.20174308121204376, 0.3361874520778656, -0.4106539189815521, 0.23372799158096313]], "mask_bool": [[false, true, true, true, true], [false, false, true, true, true], [false, false, false, true, true], [false, false, false, false, true], [false, false, false, false, false]], "masked_scores": [[0.23223178088665009, "-Infinity", "-Infinity", "-Infinity", "-Infinity"], [0.2620167136192322, 0.19990402460098267, "-Infinity", "-Infinity", "-Infinity"], [-0.008550845086574554, -0.0790252760052681, 0.19163478910923004, "-Infinity", "-Infinity"], [0.1735008805990219, 0.07087205350399017, 0.14016100764274597, -0.15296590328216553, "-Infinity"], [-0.10316357016563416, -0.20174308121204376, 0.3361874520778656, -0.4106539189815521, 0.23372799158096313]], "attn_weights": [[1.0, 0.0, 0.0, 0.0, 0.0], [0.5155231952667236, 0.48447683453559875, 0.0, 0.0, 0.0], [0.31709983944892883, 0.29552170634269714, 0.3873785138130188, 0.0, 0.0], [0.27846312522888184, 0.2513023614883423, 0.26933225989341736, 0.2009023278951645, 0.0], [0.17877253890037537, 0.16199001669883728, 0.277401328086853, 0.1314496546983719, 0.250386506319046]], "context_head": [[0.8318683505058289, 0.0574541911482811], [0.8259176015853882, 0.1623382866382599], [0.2911525368690491, 0.2599653899669647], [0.4396359920501709, 0.21982067823410034], [0.041605621576309204, 0.2605685591697693]]}, {"head_idx": 1, "q": [[-1.1622031927108765, -0.5680581331253052], [-0.9027819037437439, -0.37907493114471436], [0.5791224241256714, 1.1554509401321411], [-0.5582166910171509, -0.7038651704788208], [0.9777657985687256, 1.054014801979065]], "k": [[0.6955633163452148, -0.8958466053009033], [1.1382699012756348, -0.6105250120162964], [0.06244753301143646, 0.1937847137451172], [1.015433430671692, -0.1449391096830368], [-0.150206059217453, 0.6168152689933777]], "v": [[-0.9444437623023987, 0.5556454062461853], [-1.0030937194824219, 0.1634760946035385], [-0.2809954583644867, -1.1189850568771362], [-0.4175843298435211, 0.35970914363861084], [0.235650897026062, -1.083890438079834]], "raw_scores": [[-0.2994929552078247, -0.976087212562561, -0.18265770375728607, -1.0978062152862549, -0.17581695318222046], [-0.2883489727973938, -0.7961747646331787, -0.12983542680740356, -0.8617721199989319, -0.09821589291095734], [-0.6322904825210571, -0.046234071254730225, 0.2600734829902649, 0.42059022188186646, 0.6257120966911316], [0.24228015542030334, -0.2056739628314972, -0.17125757038593292, -0.46481430530548096, -0.35030725598335266], [-0.2641375660896301, 0.46945899724960327, 0.26531103253364563, 0.8400881290435791, 0.5032660961151123]], "unmasked_scaled_scores": [[-0.21177349984645844, -0.6901978850364685, -0.12915849685668945, -0.7762662172317505, -0.1243213638663292], [-0.2038935124874115, -0.562980592250824, -0.09180751442909241, -0.609364926815033, -0.06944912672042847], [-0.44709688425064087, -0.032692424952983856, 0.18389973044395447, 0.29740220308303833, 0.4424452781677246], [0.1713179498910904, -0.1454334557056427, -0.1210973933339119, -0.3286733627319336, -0.2477046400308609], [-0.18677346408367157, 0.3319576382637024, 0.18760323524475098, 0.5940320491790771, 0.35586288571357727]], "mask_bool": [[false, true, true, true, true], [false, false, true, true, true], [false, false, false, true, true], [false, false, false, false, true], [false, false, false, false, false]], "masked_scores": [[-0.21177349984645844, "-Infinity", "-Infinity", "-Infinity", "-Infinity"], [-0.2038935124874115, -0.562980592250824, "-Infinity", "-Infinity", "-Infinity"], [-0.44709688425064087, -0.032692424952983856, 0.18389973044395447, "-Infinity", "-Infinity"], [0.1713179498910904, -0.1454334557056427, -0.1210973933339119, -0.3286733627319336, "-Infinity"], [-0.18677346408367157, 0.3319576382637024, 0.18760323524475098, 0.5940320491790771, 0.35586288571357727]], "attn_weights": [[1.0, 0.0, 0.0, 0.0, 0.0], [0.5888194441795349, 0.4111805856227875, 0.0, 0.0, 0.0], [0.2276373654603958, 0.3445221185684204, 0.4278405010700226, 0.0, 0.0], [0.324516624212265, 0.23641419410705566, 0.24223816394805908, 0.19683098793029785, 0.0], [0.12441298365592957, 0.20900070667266846, 0.18090702593326569, 0.2716221809387207, 0.21405711770057678]], "context_head": [[-0.9444437623023987, 0.5556454062461853], [-0.9685595035552979, 0.39439302682876587], [-0.6807999014854431, -0.2959403395652771], [-0.6938946843147278, 0.018705256283283234], [-0.44096484780311584, -0.23344561457633972]]}], "context_merged": [[0.8318683505058289, 0.0574541911482811, -0.9444437623023987, 0.5556454062461853], [0.8259176015853882, 0.1623382866382599, -0.9685595035552979, 0.39439302682876587], [0.2911525368690491, 0.2599653899669647, -0.6807999014854431, -0.2959403395652771], [0.4396359920501709, 0.21982067823410034, -0.6938946843147278, 0.018705256283283234], [0.041605621576309204, 0.2605685591697693, -0.44096484780311584, -0.23344561457633972]], "out_proj_out": [[0.28420940041542053, 0.24725037813186646, 0.05352112650871277, 0.5415304899215698], [0.2184436321258545, 0.27157390117645264, 0.07083243876695633, 0.5682076215744019], [-0.13176129758358002, 0.08662086725234985, 0.22819140553474426, 0.5731797218322754], [0.007523242384195328, 0.13547903299331665, 0.14023131132125854, 0.5558331608772278], [-0.18541955947875977, 0.011752620339393616, 0.17727896571159363, 0.5203057527542114]]}, "res1": {"shortcut": [[0.8018572330474854, -0.15227951109409332, 0.21122205257415771, -3.8989670276641846], [3.207019329071045, -0.39497244358062744, 1.5878607034683228, -1.3987559080123901], [-0.27022433280944824, -0.41580867767333984, -0.6663602590560913, -0.2872251272201538], [1.1021798849105835, -1.978398323059082, 1.743403673171997, -0.8990386724472046], [-0.11329835653305054, -0.7162771821022034, -1.3563517332077026, 0.7188189029693604]], "sublayer_out": [[0.28420940041542053, 0.24725037813186646, 0.05352112650871277, 0.5415304899215698], [0.2184436321258545, 0.27157390117645264, 0.07083243876695633, 0.5682076215744019], [-0.13176129758358002, 0.08662086725234985, 0.22819140553474426, 0.5731797218322754], [0.007523242384195328, 0.13547903299331665, 0.14023131132125854, 0.5558331608772278], [-0.18541955947875977, 0.011752620339393616, 0.17727896571159363, 0.5203057527542114]], "out": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768], [-0.2987179160118103, -0.704524576663971, -1.1790727376937866, 1.2391246557235718]]}, "norm2": {"eps": 1e-05, "in": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768], [-0.2987179160118103, -0.704524576663971, -1.1790727376937866, 1.2391246557235718]], "mean": [-0.4779140055179596, 1.0325523614883423, -0.22084692120552063, 0.20180334150791168, -0.2357976734638214], "var": [2.904355764389038, 2.7313599586486816, 0.08715639263391495, 2.032691478729248, 0.8222069144248962], "std": [1.704219937324524, 1.6526856422424316, 0.29523953795433044, 1.425728440284729, 0.9067617654800415], "norm_raw": [[0.917710542678833, 0.3361566364765167, 0.43577542901039124, -1.6896425485610962], [1.4478920698165894, -0.6994378566741943, 0.3788626194000244, -1.1273170709609985], [-0.6135314106941223, -0.36695927381515503, -0.7360868453979492, 1.7165772914886475], [0.6367971897125244, -1.4341601133346558, 1.1796298027038574, -0.38226693868637085], [-0.06939005106687546, -0.5169239640235901, -1.040267825126648, 1.6265819072723389]], "out": [[0.917710542678833, 0.3361566364765167, 0.43577542901039124, -1.6896425485610962], [1.4478920698165894, -0.6994378566741943, 0.3788626194000244, -1.1273170709609985], [-0.6135314106941223, -0.36695927381515503, -0.7360868453979492, 1.7165772914886475], [0.6367971897125244, -1.4341601133346558, 1.1796298027038574, -0.38226693868637085], [-0.06939005106687546, -0.5169239640235901, -1.040267825126648, 1.6265819072723389]], "post_mean": [0.0, -5.960464477539063e-08, -5.960464477539063e-08, -1.4901161193847656e-08, 0.0], "post_var": [0.999996542930603, 0.9999963641166687, 0.9998853206634521, 0.9999951124191284, 0.999987781047821]}, "ffn": {"fc1_out": [[-0.27557629346847534, -0.0005783438682556152, -0.5526624917984009, -1.0006405115127563, -0.3686601519584656, -0.5285336971282959, 1.1998788118362427, 0.25145745277404785, -0.21367454528808594, 0.5893843770027161, -0.9525944590568542, 0.8478454351425171, 0.12826389074325562, -0.3391949534416199, 0.4416061043739319, -0.5130124092102051], [0.03279278427362442, 0.11499366164207458, -0.6852205991744995, -1.0242009162902832, -0.5685223937034607, -0.4717903733253479, 0.7766826152801514, 0.009149529039859772, -0.2630265951156616, 0.2863704562187195, -0.8235867023468018, 1.2878836393356323, -0.2965835928916931, 0.1246594786643982, 0.22588329017162323, -0.7167485952377319], [0.25225335359573364, 0.6345599889755249, 0.22641152143478394, 0.9482476115226746, 0.914240837097168, 0.005861341953277588, -0.8426206111907959, -0.38279810547828674, 0.42443859577178955, -1.2472784519195557, 0.970686137676239, -0.5132900476455688, -0.7776928544044495, -0.45390650629997253, -0.15300840139389038, 0.10154134035110474], [-0.08201480656862259, 0.3048478662967682, -0.5277246236801147, -0.9427512288093567, -0.9943782091140747, -0.7153201103210449, -0.0801209807395935, -0.5411219596862793, 0.667029857635498, 0.21708300709724426, -0.42681893706321716, 0.6551846861839294, -1.2281467914581299, 0.662463366985321, 0.3080179691314697, -0.39017200469970703], [0.4161366820335388, 0.6033613085746765, 0.10153158009052277, 0.8804646134376526, 0.9705026745796204, 0.11230805516242981, -0.6724539995193481, -0.2708340585231781, 0.04970097541809082, -1.322007179260254, 0.8500102758407593, -0.07540390640497208, -0.5966490507125854, -0.45805513858795166, -0.26512381434440613, -0.11345592141151428]], "gelu_out": [[-0.10787249356508255, -0.0002890384930651635, -0.16043347120285034, -0.15875482559204102, -0.13131877779960632, -0.15782244503498077, 1.0615673065185547, 0.15068958699703217, -0.08876116573810577, 0.4256214201450348, -0.1624559760093689, 0.6796503663063049, 0.07067715376615524, -0.12456706911325455, 0.2961358428001404, -0.15595997869968414], [0.016825323924422264, 0.0627605989575386, -0.1690286248922348, -0.1567310094833374, -0.1619652956724167, -0.15029719471931458, 0.6067662835121155, 0.004608160816133022, -0.10422974824905396, 0.1754578948020935, -0.1689986288547516, 1.1602915525436401, -0.11371023952960968, 0.06851319968700409, 0.13312436640262604, -0.16976042091846466], [0.1512441188097, 0.4677210748195648, 0.1334821879863739, 0.7854870557785034, 0.7492852210998535, 0.0029443767853081226, -0.16838626563549042, -0.13434351980686188, 0.2819778323173523, -0.13261885941028595, 0.8095532059669495, -0.15599456429481506, -0.16990582644939423, -0.14750812947750092, -0.06720083206892014, 0.05487693101167679], [-0.038326967507600784, 0.18892954289913177, -0.15772894024848938, -0.1631380021572113, -0.15927058458328247, -0.16973727941513062, -0.03750228136777878, -0.15922734141349792, 0.4986400008201599, 0.127194344997406, -0.14288964867591858, 0.4872986674308777, -0.13494229316711426, 0.49425941705703735, 0.19126580655574799, -0.13586658239364624], [0.2752011716365814, 0.4385291337966919, 0.05487126484513283, 0.7136785984039307, 0.8093559145927429, 0.06117532029747963, -0.1685972809791565, -0.10650970041751862, 0.025835542008280754, -0.12328844517469406, 0.6818972826004028, -0.03543582558631897, -0.1643320620059967, -0.14817337691783905, -0.10484662652015686, -0.05160372704267502]], "fc2_out": [[-0.38848263025283813, -0.4072812497615814, 0.01957806944847107, -0.4435722827911377], [-0.4391617178916931, -0.4657193124294281, -0.02117714285850525, -0.32276421785354614], [-0.40847188234329224, 0.2479807436466217, 0.2815563380718231, -0.024066835641860962], [-0.4599134624004364, -0.23827573657035828, 0.093295618891716, 0.10512197017669678], [-0.3294975161552429, 0.21809551119804382, 0.19629891216754913, -0.1029401570558548]]}, "res2": {"shortcut": [[1.0860666036605835, 0.09497086703777313, 0.2647431790828705, -3.3574366569519043], [3.4254629611968994, -0.1233985424041748, 1.6586931943893433, -0.8305482864379883], [-0.40198564529418945, -0.32918781042099, -0.43816885352134705, 0.2859545946121216], [1.1097031831741333, -1.8429193496704102, 1.8836350440979004, -0.3432055115699768], [-0.2987179160118103, -0.704524576663971, -1.1790727376937866, 1.2391246557235718]], "sublayer_out": [[-0.38848263025283813, -0.4072812497615814, 0.01957806944847107, -0.4435722827911377], [-0.4391617178916931, -0.4657193124294281, -0.02117714285850525, -0.32276421785354614], [-0.40847188234329224, 0.2479807436466217, 0.2815563380718231, -0.024066835641860962], [-0.4599134624004364, -0.23827573657035828, 0.093295618891716, 0.10512197017669678], [-0.3294975161552429, 0.21809551119804382, 0.19629891216754913, -0.1029401570558548]], "out": [[0.6975839734077454, -0.3123103976249695, 0.28432124853134155, -3.801008939743042], [2.9863011837005615, -0.5891178846359253, 1.6375160217285156, -1.1533124446868896], [-0.8104575276374817, -0.08120706677436829, -0.15661251544952393, 0.2618877589702606], [0.6497896909713745, -2.081195116043091, 1.9769306182861328, -0.23808354139328003], [-0.6282154321670532, -0.4864290654659271, -0.9827738404273987, 1.1361844539642334]]}}], "output_stage": {"final_norm": {"eps": 1e-05, "in": [[0.6975839734077454, -0.3123103976249695, 0.28432124853134155, -3.801008939743042], [2.9863011837005615, -0.5891178846359253, 1.6375160217285156, -1.1533124446868896], [-0.8104575276374817, -0.08120706677436829, -0.15661251544952393, 0.2618877589702606], [0.6497896909713745, -2.081195116043091, 1.9769306182861328, -0.23808354139328003], [-0.6282154321670532, -0.4864290654659271, -0.9827738404273987, 1.1361844539642334]], "mean": [-0.7828535437583923, 0.7203467488288879, -0.19659733772277832, 0.07686041295528412, -0.2403084635734558], "var": [3.1653075218200684, 2.8002612590789795, 0.15048664808273315, 2.173727035522461, 0.6642587184906006], "std": [1.779133915901184, 1.673401117324829, 0.3879389762878418, 1.4743598699569702, 0.8150268197059631], "norm_raw": [[0.8321113586425781, 0.26447877287864685, 0.5998282432556152, -1.696418285369873], [1.3541011810302734, -0.7825168967247009, 0.548086941242218, -1.1196712255477905], [-1.5823627710342407, 0.2974443733692169, 0.10306987911462784, 1.1818485260009766], [0.38859525322914124, -1.4637237787246704, 1.2887424230575562, -0.21361404657363892], [-0.47594380378723145, -0.30197852849960327, -0.9109705090522766, 1.6888928413391113]], "out": [[0.8321113586425781, 0.26447877287864685, 0.5998282432556152, -1.696418285369873], [1.3541011810302734, -0.7825168967247009, 0.548086941242218, -1.1196712255477905], [-1.5823627710342407, 0.2974443733692169, 0.10306987911462784, 1.1818485260009766], [0.38859525322914124, -1.4637237787246704, 1.2887424230575562, -0.21361404657363892], [-0.47594380378723145, -0.30197852849960327, -0.9109705090522766, 1.6888928413391113]], "post_mean": [2.9802322387695312e-08, 0.0, 0.0, -4.470348358154297e-08, 0.0], "post_var": [0.9999968409538269, 0.9999964237213135, 0.9999336004257202, 0.9999954104423523, 0.9999849796295166]}, "logits_all": [[-0.05280408263206482, -0.13799816370010376, 0.08122526109218597, 0.5582327842712402, -0.4036131799221039, -0.4245571494102478], [0.37326234579086304, -0.09348241984844208, -0.078376904129982, 0.08696630597114563, -0.6369394063949585, -0.9999055862426758], [-0.4557268023490906, 0.34817785024642944, 0.28195106983184814, -0.18575993180274963, 0.5928467512130737, 0.708187460899353], [0.1631634682416916, 0.3882068395614624, 0.24784323573112488, -0.26965972781181335, -0.4261588752269745, -1.0972665548324585], [0.2227906584739685, 0.002984464168548584, -0.23189638555049896, -0.6000473499298096, 0.3198322057723999, 0.3667198717594147]], "probs_all": [[0.15878702700138092, 0.1458195447921753, 0.18156129121780396, 0.2925398051738739, 0.11180482804775238, 0.10948754847049713], [0.2753218412399292, 0.17263783514499664, 0.17526543140411377, 0.20677778124809265, 0.10025721788406372, 0.06973990797996521], [0.07879436016082764, 0.17604611814022064, 0.16476483643054962, 0.10321439057588577, 0.22484581172466278, 0.25233450531959534], [0.20713986456394196, 0.25941720604896545, 0.225444495677948, 0.1343664824962616, 0.1149011105298996, 0.05873079597949982], [0.19480976462364197, 0.15636880695819855, 0.12363534420728683, 0.0855572372674942, 0.2146620899438858, 0.22496677935123444]]}}}}};
-const CFG = TRACE.config;
-const EMB_DIM = CFG.emb_dim;
-const N_HEADS = CFG.n_heads;
-const HEAD_DIM = CFG.head_dim;
-const FFN_DIM = CFG.ffn_hidden_dim;
+const SOURCES = {"MultiHeadAttention": "def forward(self, x, trace=None):\n    \"\"\"执行 Q/K/V 投影、分头、因果注意力与多头合并，可选 trace 观察实际张量。\"\"\"\n    if trace is not None:\n        trace(\"attention_start\", x=x)\n    b, num_tokens, _ = x.shape\n    # 线性投影（Linear Projection）：Q 用于发起查询，K 用于匹配，V 提供聚合内容。\n    queries_merged = self.W_query(x)\n    keys_merged = self.W_key(x)\n    values_merged = self.W_value(x)\n\n    # 分头（Split Heads）：[B,T,d_out] -> [B,H,T,d_h]，各头保留完整序列。\n    queries = queries_merged.view(b, num_tokens, self.num_heads, self.head_dim).transpose(1, 2)\n    keys = keys_merged.view(b, num_tokens, self.num_heads, self.head_dim).transpose(1, 2)\n    values = values_merged.view(b, num_tokens, self.num_heads, self.head_dim).transpose(1, 2)\n\n    # SDPA：Q @ K^T 产生 [B,H,T,T] 得分；因果掩码（Causal Mask）遮蔽未来。\n    raw_scores = queries @ keys.transpose(2, 3)\n    scale_factor = keys.shape[-1] ** 0.5\n    mask_bool = self.mask.bool()[:num_tokens, :num_tokens]\n    attn_scores = raw_scores.clone()\n    attn_scores.masked_fill_(mask_bool, -torch.inf)\n    scaled_scores = attn_scores / scale_factor\n    # 除以 sqrt(d_h) 控制点积尺度；Softmax 沿 Key 维归一化，随后应用注意力 Dropout。\n    attn_weights = torch.softmax(scaled_scores, dim=-1)\n    attn_weights = self.dropout(attn_weights)\n\n    context_per_head = attn_weights @ values\n    # 加权聚合（Weighted Sum）后拼接各头（Concatenation）；contiguous 保证 view 可合并维度。\n    context_vec = context_per_head.transpose(1, 2).contiguous().view(b, num_tokens, self.d_out)\n    out = self.out_proj(context_vec)\n\n    if trace is not None:\n        trace(\n            \"attention\", module=self, x=x,\n            queries_merged=queries_merged, keys_merged=keys_merged, values_merged=values_merged,\n            queries=queries, keys=keys, values=values, raw_scores=raw_scores,\n            mask_bool=mask_bool, scaled_scores=scaled_scores, attn_weights=attn_weights,\n            context_per_head=context_per_head, context_vec=context_vec, out=out,\n        )\n    return out", "LayerNorm": "def forward(self, x, trace=None):\n    \"\"\"归一化 [B,T,D] 的 D 维；使用总体方差，不在 Batch 或时间维上混合统计量。\"\"\"\n    if trace is not None:\n        trace(\"layer_norm_start\", x=x)\n    # 每个 Token 独立地沿嵌入维度归一化，使用有偏方差。\n    mean = x.mean(dim=-1, keepdim=True)\n    var = x.var(dim=-1, keepdim=True, unbiased=False)\n    std = torch.sqrt(var + self.eps)\n    norm_x = (x - mean) / std\n    out = self.scale * norm_x + self.shift\n    if trace is not None:\n        trace(\"layer_norm\", x=x, mean=mean, var=var, std=std, norm_x=norm_x, out=out, eps=self.eps)\n    return out", "GELU": "def forward(self, x, trace=None):\n    \"\"\"用 tanh 近似标准正态累积分布函数 Phi，逐元素计算 x * Phi(x)。\"\"\"\n    if trace is not None:\n        trace(\"gelu_start\", x=x)\n    out = 0.5 * x * (1 + torch.tanh(\n        torch.sqrt(torch.tensor(2.0 / torch.pi)) *\n        (x + 0.044715 * torch.pow(x, 3))\n    ))\n    if trace is not None:\n        trace(\"gelu\", out=out)\n    return out", "FeedForward": "def forward(self, x, trace=None):\n    \"\"\"独立变换每个 Token 的特征，保留 [B,T,D] 的输入输出形状。\"\"\"\n    if trace is not None:\n        trace(\"feed_forward_start\", x=x)\n        trace(\"feed_forward_linear_start\", layer_idx=0, x=x)\n    h1 = self.layers[0](x)\n    if trace is not None:\n        trace(\"feed_forward_linear_end\", layer_idx=0, out=h1)\n    h2 = self.layers[1](h1, trace=trace)\n    if trace is not None:\n        trace(\"feed_forward_linear_start\", layer_idx=2, x=h2)\n    out = self.layers[2](h2)\n    if trace is not None:\n        trace(\"feed_forward_linear_end\", layer_idx=2, out=out)\n        trace(\"feed_forward\", x=x, h1=h1, h2=h2, out=out)\n    return out", "TransformerBlock": "def forward(self, x, trace=None):\n    \"\"\"执行两次 Pre-LN 子层变换与残差相加，始终保持残差流形状 [B,T,D]。\"\"\"\n    if trace is not None:\n        trace(\"block_start\", x=x)\n\n    # 第一条残差更新：x1 = x + Dropout(MHA(LN1(x)))，旁路保留归一化前的 x。\n    shortcut1 = x\n    if trace is not None:\n        trace(\"block_line\", step=1, code=\"shortcut1 = x\", inputs={\"x\": x},\n              output_name=\"shortcut1\", out=shortcut1, note=\"保存引用，数值不变；后续计算不原地修改它。\")\n    x_norm1 = self.norm1(x, trace=trace)\n    if trace is not None:\n        trace(\"block_line\", step=2, code=\"x_norm1 = self.norm1(x, trace=trace)\",\n              inputs={\"x\": x}, output_name=\"x_norm1\", out=x_norm1)\n\n    # 前向传播 MHA\n    att_raw = self.att(x_norm1, trace=trace)\n    if trace is not None:\n        trace(\"block_line\", step=3, code=\"att_raw = self.att(x_norm1, trace=trace)\",\n              inputs={\"x_norm1\": x_norm1}, output_name=\"att_raw\", out=att_raw)\n    att_out = self.drop_shortcut(att_raw)\n    assert torch.equal(att_out, att_raw), \"Dropout 改变了 att_raw 的数值\"\n    if trace is not None:\n        trace(\"block_line\", step=4, code=\"att_out = self.drop_shortcut(att_raw)\",\n              inputs={\"att_raw\": att_raw}, output_name=\"att_out\", out=att_out,\n              note=f\"Dropout: training={self.drop_shortcut.training}, p={self.drop_shortcut.p}\")\n    x_after_res1 = shortcut1 + att_out\n    if trace is not None:\n        trace(\"block_line\", step=5, code=\"x_after_res1 = shortcut1 + att_out\",\n              inputs={\"shortcut1\": shortcut1, \"att_out\": att_out},\n              output_name=\"x_after_res1\", out=x_after_res1)\n        trace(\"residual\", name=\"res1\", shortcut=shortcut1, sublayer_out=att_out, out=x_after_res1)\n\n    # 第二条残差更新：x2 = x1 + Dropout(FFN(LN2(x1)))。\n    x = x_after_res1\n    shortcut2 = x\n    if trace is not None:\n        trace(\"block_line\", step=6, code=\"shortcut2 = x\",\n              inputs={\"x\": x}, output_name=\"shortcut2\", out=shortcut2,\n              note=\"保存引用，数值不变；后续计算不原地修改它。\")\n    x_norm2 = self.norm2(x, trace=trace)\n    if trace is not None:\n        trace(\"block_line\", step=7, code=\"x_norm2 = self.norm2(x, trace=trace)\",\n              inputs={\"x\": x}, output_name=\"x_norm2\", out=x_norm2)\n\n    # 前馈网络 FFN \n    ff_raw = self.ff(x_norm2, trace=trace)\n    if trace is not None:\n        trace(\"block_line\", step=8, code=\"ff_raw = self.ff(x_norm2, trace=trace)\",\n              inputs={\"x_norm2\": x_norm2}, output_name=\"ff_raw\", out=ff_raw)\n    ff_out = self.drop_shortcut(ff_raw)\n    assert torch.equal(ff_out, ff_raw), \"Dropout 改变了 ff_raw 的数值\"\n    if trace is not None:\n        trace(\"block_line\", step=9, code=\"ff_out = self.drop_shortcut(ff_raw)\",\n              inputs={\"ff_raw\": ff_raw}, output_name=\"ff_out\", out=ff_out,\n              note=f\"Dropout: training={self.drop_shortcut.training}, p={self.drop_shortcut.p}\")\n    x_out = shortcut2 + ff_out\n    if trace is not None:\n        trace(\"block_line\", step=10, code=\"x_out = shortcut2 + ff_out\",\n              inputs={\"shortcut2\": shortcut2, \"ff_out\": ff_out}, output_name=\"x_out\", out=x_out)\n        trace(\"residual\", name=\"res2\", shortcut=shortcut2, sublayer_out=ff_out, out=x_out)\n        trace(\"block_line\", step=11, code=\"return x_out\", inputs={\"x_out\": x_out},\n              output_name=\"返回值\", out=x_out, note=\"直接返回，数值不变。\")\n        trace(\"block_end\", out=x_out)\n    return x_out", "GPTModel": "def forward(self, input_ids, trace=None):\n    \"\"\"将整数 Token IDs [B,T] 映射为未归一化的词表得分 logits [B,T,Vocab]。\n\n    T 不超过位置表容量。此处输出全部位置；生成循环随后选取末尾位置。\n    可选 trace 接收入口、各计算阶段与出口事件，用于教学打印和快照。\n    \"\"\"\n    _, seq_len = input_ids.shape\n    if trace is not None:\n        # begin：教学 trace 在此打印 GPTModel.forward 的入口。\n        trace(\"model_start\", input_ids=input_ids, training=self.training)\n\n    tok_embeds = self.tok_emb(input_ids)\n    # Learned Absolute Positional Embedding（可学习绝对位置嵌入）使用局部位置 0..T-1。\n    pos_indices = torch.arange(seq_len, device=input_ids.device)\n    pos_embeds = self.pos_emb(pos_indices)\n    # 广播相加（Broadcast Addition）：[B,T,D] + [T,D] -> [B,T,D]。\n    x_emb = tok_embeds + pos_embeds\n    x = self.drop_emb(x_emb)\n    if trace is not None:\n        trace(\n            \"embeddings\", module=self, input_ids=input_ids, pos_indices=pos_indices,\n            tok_embeds=tok_embeds, pos_embeds=pos_embeds, x_emb=x_emb, x=x,\n        )\n        trace(\"blocks_start\", num_blocks=len(self.trf_blocks))\n\n    # 逐层传递隐藏状态（Hidden States）；各解码器块都有独立的可学习参数。\n    for block in self.trf_blocks:\n        x = block(x, trace=trace)\n\n    if trace is not None:\n        trace(\"blocks_end\", num_blocks=len(self.trf_blocks))\n    x_norm_final = self.final_norm(x, trace=trace)\n    # LM Head：Linear(D, Vocab) 把隐藏特征投影为 logits，此处不施加 Softmax。\n    logits = self.out_head(x_norm_final)\n    if trace is not None:\n        # end：教学 trace 在此打印出口，随后返回 logits。\n        trace(\"model_end\", module=self, input_ids=input_ids, logits=logits)\n    return logits", "generate_text_simple": "def generate_text_simple(model, generated_ids, max_new_tokens, context_size, trace=None):\n    \"\"\"自回归生成（Autoregressive Generation）与贪婪解码（Greedy Decoding）。\n\n    generated_ids 是从提示词开始、包含后续生成 Token 的完整 [B,T] 序列。\n    每次裁剪为 context_ids、预测 next_token_ids，再追加回 generated_ids。\n    每步重算窗口，不使用键值缓存（Key-Value Cache，KV Cache）。生成固定的\n    max_new_tokens 步；遇到 \u003c|endoftext|> 不会自动提前停止。\n    \"\"\"\n    for step in range(max_new_tokens):\n        # 滑动窗口（Sliding Window）：窗口移位后，模型会从 0 重新编号局部位置。\n        context_ids = generated_ids[:, -context_size:]\n        if trace is not None:\n            trace(\"generation_start\", step=step, max_new_tokens=max_new_tokens,\n                  generated_ids=generated_ids, context_ids=context_ids)\n        # no_grad 关闭梯度记录；Dropout 是否启用仍取决于调用者设置的 train/eval 模式。\n        with torch.no_grad():\n            logits = model(context_ids, trace=trace) if trace is not None else model(context_ids)\n        logits_last = logits[:, -1, :]\n        # 下一个 Token 预测（Next-Token Prediction，NTP）：贪婪选择无需先计算 Softmax。\n        next_token_ids = torch.argmax(logits_last, dim=-1, keepdim=True)\n        generated_ids = torch.cat((generated_ids, next_token_ids), dim=1)\n        if trace is not None:\n            trace(\"generation_end\", step=step, logits_last=logits_last,\n                  next_token_ids=next_token_ids, generated_ids=generated_ids)\n    return generated_ids"};
+const cfg = TRACE.config;
+const weights = TRACE.weights;
+const params = new URLSearchParams(location.search);
+const controls = document.getElementById("controls");
+const main = document.getElementById("view-container");
+const compact = matchMedia("screen and (max-width: 600px)");
+const selectedStep = TRACE.steps.find(s => s.step_num === Number(params.get("step")));
+let step = selectedStep || TRACE.steps[0];
+let view = ["weights", "compare"].includes(params.get("view")) ? params.get("view") : "step";
+let token = step ? step.seq_len - 1 : 0;
+const requestedToken = Number(params.get("token"));
+if (step && params.has("token") && Number.isInteger(requestedToken) && requestedToken >= 0 && requestedToken < step.seq_len) {
+  token = requestedToken;
+}
+let precise = false;
+let full = false;
+const inv = TRACE.comparisons?.invariance || {};
+const checks = TRACE.comparisons?.invariance_checks || [];
+const verified = inv.status === "verified" && checks.length > 0 &&
+  checks.every(c => c.passed === true && Number(c.max_diff) <= inv.tolerance);
 
-function escHtml(value) {
-  return String(value === null || value === undefined ? "" : value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
+function esc(value) {
+  return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 }
 
-function fmt(v) {
-  if (v === null || v === undefined) return "None";
-  if (v === "-Infinity") return "-∞";
-  if (v === "Infinity") return "+∞";
-  if (typeof v === "number") {
-    const fixed = v.toFixed(3);
-    return fixed === "-0.000" ? "0.000" : fixed;
-  }
-  return String(v);
+function fmt(value) {
+  if (value === "-Infinity") return "−∞";
+  if (value === "Infinity") return "+∞";
+  if (typeof value !== "number" || precise) return esc(value);
+  const fixed = value.toFixed(3);
+  return fixed === "-0.000" ? "0.000" : fixed;
 }
 
-function fmtVec(arr) {
-  return "[" + arr.map(fmt).join(", ") + "]";
+function diagnostic(value) {
+  return !precise && value !== 0 && Math.abs(value) < .001 ? value.toExponential(3) : fmt(value);
 }
 
-function fmtDiagnostic(v) {
-  return v !== 0 && Math.abs(v) < 0.001 ? v.toExponential(3) : fmt(v);
+function vec(row) {
+  return "[" + row.map(fmt).join(", ") + "]";
 }
 
-function renderHeaderBadges() {
-  const c = TRACE.config;
-  const p = TRACE.param_stats;
-  const el = document.getElementById("header-badges");
-  el.innerHTML = `
-    <span class="badge">Seed: ${TRACE.seed}</span>
-    <span class="badge">vocab_size: ${c.vocab_size}</span>
-    <span class="badge">context_length: ${c.context_length}</span>
-    <span class="badge">emb_dim: ${c.emb_dim}</span>
-    <span class="badge purple">n_heads: ${c.n_heads} (head_dim=${c.head_dim})</span>
-    <span class="badge amber">FFN: ${c.emb_dim}→${c.ffn_hidden_dim}→${c.emb_dim}</span>
-    <span class="badge green">Total Params: ${p.total_p} (${p.total_bytes_fp32} B)</span>
-    <span class="badge">Final: ${escHtml(TRACE.final_text)}</span>
-  `;
+function term(x) {
+  return x < 0 ? "("+fmt(x)+")" : fmt(x);
 }
 
-function renderTabButtons() {
-  const root = document.getElementById("main-tabs");
-  const stepButtons = TRACE.steps.map((step, i) =>
-    `<button class="tab-btn${i === 0 ? ' active' : ''}" onclick="switchTab('step${i}')">▶ Step ${step.step_num} 观战 (T=${step.seq_len}: "${escHtml(step.input_text)}" → "${escHtml(step.prediction.next_token_str)}")</button>`
-  ).join("");
-  root.insertAdjacentHTML("afterbegin", stepButtons);
+function dot(inputs, row, bias) {
+  const terms = inputs.map((x,i) => `${term(x)} × ${term(row[i])}`);
+  if (bias != null) terms.push(term(bias));
+  return terms.join(" + ");
 }
 
-function toggleStage(headerEl) {
-  headerEl.parentElement.classList.toggle("collapsed");
+function fold(title, content, type="") {
+  return `<details class="more ${type}"><summary>${title}</summary>${content}</details>`;
 }
 
-function toggleAllStages(collapse) {
-  document.querySelectorAll(".stage-card").forEach(card => {
-    if (collapse) card.classList.add("collapsed");
-    else card.classList.remove("collapsed");
-  });
+function source(name) {
+  return fold(`Python 源码 · ${name}`, `<pre>${esc(SOURCES[name])}</pre>`, "source");
 }
 
-function heatBg(val, minV=-1.0, maxV=1.0, isProb=false) {
-  if (val === "-Infinity" || val === "Infinity" || typeof val !== "number") return "";
-  if (isProb) {
-    const alpha = Math.max(0.04, Math.min(0.28, val * 0.35));
-    return `background: rgba(2, 132, 199, ${alpha.toFixed(3)});`;
-  }
-  if (val >= 0) {
-    const ratio = Math.min(1, val / (maxV || 1));
-    return `background: rgba(22, 163, 74, ${(ratio * 0.22).toFixed(3)});`;
-  } else {
-    const ratio = Math.min(1, Math.abs(val) / Math.abs(minV || 1));
-    return `background: rgba(225, 29, 72, ${(ratio * 0.20).toFixed(3)});`;
-  }
+function formula(text) {
+  return `<div class="formula">${text}</div>`;
 }
 
-function renderStepView(stepIdx) {
-  const step = TRACE.steps[stepIdx];
-  const T = step.seq_len;
-  const tLabels = step.token_labels;
-  const emb = step.embeddings;
-  const blk = step.blocks[0];
-  const att = blk.att;
-  const ln1 = blk.norm1;
-  const ln1Eps = fmtDiagnostic(ln1.eps);
-  const ln2 = blk.norm2;
-  const ffn = blk.ffn;
-  const res1 = blk.res1;
-  const res2 = blk.res2;
-  const outSt = step.output_stage;
-  const pred = step.prediction;
+function table(headers, rows, className="") {
+  return `<div class="table-wrap"><table class="${className}"><thead><tr>${headers.map(h => `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+}
 
-  let html = "";
+function row(cells, cls="") {
+  return `<tr class="${cls}">${cells.map(c => `<td>${c}</td>`).join("")}</tr>`;
+}
 
-  // 顶部序列横幅
-  const tokPills = step.input_ids.map((tid, i) =>
-    `<span class="token-Zero"><span class="pos">Pos=${i}</span><span>ID=${tid}</span><span class="str">'${escHtml(step.input_tokens[i])}'</span></span>`
-  ).join(" → ");
+function grid(items, cls="") {
+  return `<div class="grid ${cls}">${items.join("")}</div>`;
+}
 
-  html += `
-    <div class="flow-banner">
-      <div>
-        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:6px;">
-          自回归生成 Step ${step.step_num} 输入上下文序列 (B=1, T=${T})：
-        </div>
-        <div>${tokPills}</div>
-      </div>
-      <div style="text-align:right;">
-        <div style="font-size:0.75rem;color:var(--muted);">本步贪婪采样预测结果</div>
-        <div style="font-family:var(--mono);font-size:0.95rem;color:var(--green);font-weight:700;">
-          next_token = ID=${pred.next_token_id} ("${escHtml(pred.next_token_str)}") → "${escHtml(pred.updated_text)}"
-        </div>
-      </div>
-    </div>
-  `;
+function prefixLength() {
+  return verified && step?.step_num === inv.step_b ? inv.prefix_len : 0;
+}
 
-  // Stage 1: Input Embeddings
-  let embRows = "";
-  for (let t = 0; t < T; t++) {
-    const tid = step.input_ids[t];
-    let cells = "";
-    for (let d = 0; d < EMB_DIM; d++) {
-      const tv = emb.tok_embeds[t][d];
-      const pv = emb.pos_embeds[t][d];
-      const xv = emb.x_emb[t][d];
-      const tip = `位置 t${t} ('${step.input_tokens[t]}'), 维度 d${d}:\ntok_emb[ID=${tid}, d${d}] (${fmt(tv)}) + pos_emb[Pos=${t}, d${d}] (${fmt(pv)}) = ${fmt(xv)}`;
-      cells += `<td data-tip="${escHtml(tip)}" style="${heatBg(xv, -3, 3)}">${fmt(xv)}</td>`;
-    }
-    embRows += `
-      <tr>
-        <td class="row-lbl">${escHtml(tLabels[t])}</td>
-        <td style="text-align:left;color:var(--muted);">tok[${tid}] = ${fmtVec(emb.tok_embeds[t])}</td>
-        <td style="text-align:left;color:var(--muted);">pos[${t}] = ${fmtVec(emb.pos_embeds[t])}</td>
-        ${cells}
-      </tr>
-    `;
-  }
+function marker(t) {
+  const boundary = prefixLength();
+  return [t === token ? "focus" : "", boundary && t === boundary ? "new" : ""].join(" ");
+}
 
-  html += `
-    <div class="stage-card">
-      <div class="stage-header" onclick="toggleStage(this)">
-        <div class="stage-title">
-          <span>1️⃣ 阶段一：输入词嵌入与位置嵌入广播相加 (Input Embeddings)</span>
-          <span class="badge">(1, ${T}) → tok_emb (1, ${T}, ${EMB_DIM}) + pos_emb (${T}, ${EMB_DIM}) = x (1, ${T}, ${EMB_DIM})</span>
-        </div>
-        <span class="stage-toggle-hint">点击折叠/展开</span>
-      </div>
-      <div class="stage-body">
-        <div class="formula-box">
-          数学公式: X[t, d] = tok_emb.weight[input_ids[t], d] + pos_emb.weight[t, d]  (将鼠标悬停在右侧结果单元格上可查看逐元素相加验算)
-        </div>
-        <div class="table-wrap"><table class="mat-table">
-          <thead>
-            <tr>
-              <th>序列位置 Token</th>
-              <th>词嵌入查表 tok_emb[ID] (1×${EMB_DIM})</th>
-              <th>位置嵌入查表 pos_emb[Pos] (1×${EMB_DIM})</th>
-              ${Array.from({length: EMB_DIM}, (_, d) => `<th>x[d${d}]</th>`).join("")}
-            </tr>
-          </thead>
-          <tbody>${embRows}</tbody>
-        </table></div>
-      </div>
-    </div>
-  `;
+function names() {
+  return step.input_tokens.map((word,t) => `t${t} · ${esc(word)}`);
+}
 
-  // Stage 2: Pre-LN 1
-  let ln1Rows = "";
-  for (let t = 0; t < T; t++) {
-    const mu = ln1.mean[t];
-    const vr = ln1.var[t];
-    const st = ln1.std[t];
-    let outCells = "";
-    for (let d = 0; d < EMB_DIM; d++) {
-      const xin = ln1.in[t][d];
-      const xout = ln1.out[t][d];
-      const tip = `Pre-LN 1 验算 (t${t}, d${d}):\n(x=${fmt(xin)} - μ=${fmt(mu)}) / √(σ²=${fmt(vr)} + ${ln1Eps}) = ${fmt(xout)}`;
-      outCells += `<td data-tip="${escHtml(tip)}" style="${heatBg(xout, -2, 2)}">${fmt(xout)}</td>`;
-    }
-    ln1Rows += `
-      <tr>
-        <td class="row-lbl">${escHtml(tLabels[t])}</td>
-        <td style="text-align:left;color:var(--muted);">${fmtVec(ln1.in[t])}</td>
-        <td style="color:var(--amber);">${fmt(mu)}</td>
-        <td style="color:var(--amber);">${fmt(vr)}</td>
-        <td style="color:var(--amber);">${fmt(st)}</td>
-        ${outCells}
-        <td style="color:var(--green);text-align:center;">μ'=${fmt(ln1.post_mean[t])}, σ'²=${fmt(ln1.post_var[t])}</td>
-      </tr>
-    `;
-  }
-
-  html += `
-    <div class="stage-card">
-      <div class="stage-header" onclick="toggleStage(this)">
-        <div class="stage-title">
-          <span>2️⃣ 阶段二：Pre-LayerNorm 1 内部统计量与标准化 (norm1)</span>
-          <span class="badge">x (1, ${T}, ${EMB_DIM}) → x_norm1 (1, ${T}, ${EMB_DIM})</span>
-        </div>
-        <span class="stage-toggle-hint">点击折叠/展开</span>
-      </div>
-      <div class="stage-body">
-        <div class="formula-box">
-          数学公式: μ_t = mean(x_t),  σ²_t = var(x_t, unbiased=False),  x_norm1 = (x_t - μ_t) / √(σ²_t + ${ln1Eps}) * scale + shift
-        </div>
-        <div class="table-wrap"><table class="mat-table">
-          <thead>
-            <tr>
-              <th>Token</th>
-              <th>输入向量 x</th>
-              <th>均值 μ</th>
-              <th>有偏方差 σ²</th>
-              <th>标准差 √(σ²+ε)</th>
-              ${Array.from({length: EMB_DIM}, (_, d) => `<th>norm1[d${d}]</th>`).join("")}
-              <th>归一化后验校验</th>
-            </tr>
-          </thead>
-          <tbody>${ln1Rows}</tbody>
-        </table></div>
-      </div>
-    </div>
-  `;
-
-  // Stage 3: Multi-Head Attention
-  let qkvSplitRows = "";
-  for (let t = 0; t < T; t++) {
-    qkvSplitRows += `
-      <tr>
-        <td class="row-lbl">${escHtml(tLabels[t])}</td>
-        <td style="text-align:left;">${fmtVec(att.q_merged[t])}</td>
-        ${att.heads.map((head, h) => `<td style="text-align:left;color:${h % 2 === 0 ? 'var(--accent)' : 'var(--purple)'};">${fmtVec(head.q[t])}</td>`).join("")}
-        ${att.heads.map((head, h) => `<td style="text-align:left;color:${h % 2 === 0 ? 'var(--accent)' : 'var(--purple)'};">${fmtVec(head.k[t])}</td>`).join("")}
-        ${att.heads.map((head, h) => `<td style="text-align:left;color:${h % 2 === 0 ? 'var(--accent)' : 'var(--purple)'};">${fmtVec(head.v[t])}</td>`).join("")}
-      </tr>
-    `;
-  }
-
-  let headsEvoHtml = "";
-  for (let h = 0; h < att.heads.length; h++) {
-    const hObj = att.heads[h];
-    const stages = [
-      { title: `① 原始点积 Q_${h} @ K_${h}^T`, key: "raw_scores", isProb: false },
-      { title: `② 缩放得分 (/ √${HEAD_DIM})`, key: "unmasked_scaled_scores", isProb: false },
-      { title: `③ 因果掩码遮蔽 (j>i 置 -∞)`, key: "masked_scores", isProb: false },
-      { title: "④ Softmax 注意力权重（推断模式关闭 Dropout）", key: "attn_weights", isProb: true },
-    ];
-
-    let stageBoxes = "";
-    stages.forEach(st => {
-      let ths = `<th>Q \ K</th>` + step.input_tokens.map((tok, j) => `<th>t${j}('${escHtml(tok)}')</th>`).join("");
-      let trs = "";
-      for (let i = 0; i < T; i++) {
-        let tds = `<td class="row-lbl">t${i}('${escHtml(step.input_tokens[i])}')</td>`;
-        for (let j = 0; j < T; j++) {
-          const val = hObj[st.key][i][j];
-          const isMasked = val === "-Infinity";
-          const qVec = hObj.q[i];
-          const kVec = hObj.k[j];
-          const dotStr = qVec.map((v, d) => `${fmt(v)}×${fmt(kVec[d])}`).join(" + ") + ` = ${fmt(hObj.raw_scores[i][j])}`;
-          const tip = `Head ${h} [Query t${i}, Key t${j}]:\nQ_${h}[t${i}] = ${fmtVec(qVec)}, K_${h}[t${j}] = ${fmtVec(kVec)}\n原始点积 = ${dotStr}\n缩放后 = ${fmt(hObj.unmasked_scaled_scores[i][j])}\nSoftmax权重 = ${fmt(hObj.attn_weights[i][j])}`;
-          tds += `<td class="${isMasked ? 'masked-cell' : ''}" data-tip="${escHtml(tip)}" style="${heatBg(val, -0.6, 0.6, st.isProb)}">${fmt(val)}</td>`;
-        }
-        trs += `<tr>${tds}</tr>`;
-      }
-      stageBoxes += `
-        <div class="sub-box">
-          <h4><span>[Head ${h}] ${st.title}</span><span class="badge">${T}×${T}</span></h4>
-          <div class="table-wrap"><table class="mat-table">
-            <thead><tr>${ths}</tr></thead>
-            <tbody>${trs}</tbody>
-          </table></div>
-        </div>
-      `;
+// Keep each printed band at eight dimensions, including the full FFN.
+function matrix(title, data, labels, focus=-1, prefix="d", tips=null, sequenceRows=false) {
+  let body = "";
+  const band = precise || compact.matches ? 4 : 8;
+  for (let offset = 0; offset < data[0].length; offset += band) {
+    const headers = data[0].slice(offset, offset + band).map((_,i) => prefix + (offset+i));
+    const rows = data.map((values,i) => {
+      const cells = values.slice(offset, offset + band).map((v,j) => {
+        const tip = tips ? ` data-tip="${esc(tips(i,offset+j))}"` : "";
+        return `<td${tip}>${fmt(v)}</td>`;
+      });
+      const cls = sequenceRows
+        ? marker(i) : (i === focus ? "focus" : "");
+      return `<tr class="${cls}"><td>${labels[i]}</td>${cells.join("")}</tr>`;
     });
-
-    headsEvoHtml += `
-      <div style="margin-top:16px;">
-        <div style="font-weight:700;font-size:0.875rem;margin-bottom:10px;color:${h===0 ? 'var(--accent)' : 'var(--purple)'};">
-          🔹 Head ${h} 注意力矩阵四步同屏演化 (源自线性映射列 [${h*HEAD_DIM}..${(h+1)*HEAD_DIM-1}])：
-        </div>
-        <div class="grid-4">${stageBoxes}</div>
-      </div>
-    `;
+    body += table(["", ...headers], rows);
   }
-
-  let ctxRows = "";
-  for (let t = 0; t < T; t++) {
-    ctxRows += `
-      <tr>
-        <td class="row-lbl">${escHtml(tLabels[t])}</td>
-        ${att.heads.map((head, h) => `<td style="text-align:left;color:${h % 2 === 0 ? 'var(--accent)' : 'var(--purple)'};">${fmtVec(head.context_head[t])}</td>`).join("")}
-        <td style="text-align:left;">${fmtVec(att.context_merged[t])}</td>
-        <td style="text-align:left;color:var(--green);font-weight:600;">${fmtVec(att.out_proj_out[t])}</td>
-      </tr>
-    `;
-  }
-
-  html += `
-    <div class="stage-card">
-      <div class="stage-header" onclick="toggleStage(this)">
-        <div class="stage-title">
-          <span>3️⃣ 阶段三：因果多头注意力机制全链路显微镜 (Multi-Head Attention)</span>
-          <span class="badge">(1, ${T}, ${EMB_DIM}) → ${N_HEADS} heads × (${T}, ${HEAD_DIM}) → Attn (${T}×${T}) → Concat & out_proj (1, ${T}, ${EMB_DIM})</span>
-        </div>
-        <span class="stage-toggle-hint">点击折叠/展开</span>
-      </div>
-      <div class="stage-body">
-        <div class="formula-box">
-          Attention(Q, K, V) = softmax( mask(Q @ K^T / √${HEAD_DIM}) ) @ V  |  每个 Head 对应 ${HEAD_DIM} 列
-        </div>
-        <div class="sub-box" style="margin-bottom:14px;">
-          <h4><span>(3.1) 切头前完整 ${EMB_DIM} 维 Q_full 与多头空间拆分后的 Q / K / V</span><span class="badge">(1, ${T}, ${EMB_DIM}) → (1, ${N_HEADS}, ${T}, ${HEAD_DIM})</span></h4>
-          <div class="table-wrap"><table class="mat-table">
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>Q_full (切头前 ${EMB_DIM}维)</th>
-                ${att.heads.map((head, h) => `<th>Head ${h}: Q_${h}</th>`).join("")}
-                ${att.heads.map((head, h) => `<th>Head ${h}: K_${h}</th>`).join("")}
-                ${att.heads.map((head, h) => `<th>Head ${h}: V_${h}</th>`).join("")}
-              </tr>
-            </thead>
-            <tbody>${qkvSplitRows}</tbody>
-          </table></div>
-        </div>
-        ${headsEvoHtml}
-        <div class="sub-box" style="margin-top:16px;">
-          <h4><span>(3.3) Value 加权求和 (attn_weights @ V)、多头左右拼接与 out_proj 线性映射</span><span class="badge">2×(${T}, 2) → (${T}, 4) → (${T}, 4)</span></h4>
-          <div class="table-wrap"><table class="mat-table">
-            <thead>
-              <tr>
-                <th>Token</th>
-                ${att.heads.map((head, h) => `<th>Head ${h}: attn_${h} @ V_${h} (${HEAD_DIM}维)</th>`).join("")}
-                <th>拼接 context_vec (${EMB_DIM}维)</th>
-                <th>输出线性投影 att_out = out_proj(context)</th>
-              </tr>
-            </thead>
-            <tbody>${ctxRows}</tbody>
-          </table></div>
-        </div>
-      </div>
-    </div>
-  `;
-
-  // Stage 4: Residual 1
-  let res1Rows = "";
-  for (let t = 0; t < T; t++) {
-    res1Rows += `
-      <tr>
-        <td class="row-lbl">${escHtml(tLabels[t])}</td>
-        <td style="text-align:left;">${fmtVec(res1.shortcut[t])}</td>
-        <td style="text-align:left;color:var(--accent);">${fmtVec(res1.sublayer_out[t])}</td>
-        <td style="text-align:left;color:var(--green);font-weight:600;">${fmtVec(res1.out[t])}</td>
-      </tr>
-    `;
-  }
-
-  html += `
-    <div class="stage-card">
-      <div class="stage-header" onclick="toggleStage(this)">
-        <div class="stage-title">
-          <span>4️⃣ 阶段四：残差连接 1 (Shortcut 1: x_res1 = shortcut1 + att_out)</span>
-          <span class="badge">(1, ${T}, ${EMB_DIM}) + (1, ${T}, ${EMB_DIM}) → (1, ${T}, ${EMB_DIM})</span>
-        </div>
-        <span class="stage-toggle-hint">点击折叠/展开</span>
-      </div>
-      <div class="stage-body">
-        <div class="table-wrap"><table class="mat-table">
-          <thead>
-            <tr>
-              <th>Token</th>
-              <th>主干输入 shortcut1 (即 x_emb)</th>
-              <th>MHA 子层增量 att_out</th>
-              <th>残差相加输出 x_res1 = shortcut1 + att_out</th>
-            </tr>
-          </thead>
-          <tbody>${res1Rows}</tbody>
-        </table></div>
-      </div>
-    </div>
-  `;
-
-  // Stage 5: Pre-LN 2 + FFN + Residual 2
-  let ffnRows = "";
-  for (let t = 0; t < T; t++) {
-    ffnRows += `
-      <tr>
-        <td class="row-lbl">${escHtml(tLabels[t])}</td>
-        <td style="text-align:left;">${fmtVec(ln2.out[t])} (μ=${fmt(ln2.mean[t])}, σ²=${fmt(ln2.var[t])})</td>
-        <td style="text-align:left;color:var(--muted);font-size:0.96em;">${fmtVec(ffn.fc1_out[t].slice(0, Math.min(6, FFN_DIM)))} ... (${FFN_DIM}维)</td>
-        <td style="text-align:left;color:var(--amber);font-size:0.96em;">${fmtVec(ffn.gelu_out[t].slice(0, Math.min(6, FFN_DIM)))} ... (${FFN_DIM}维)</td>
-        <td style="text-align:left;color:var(--accent);">${fmtVec(ffn.fc2_out[t])}</td>
-        <td style="text-align:left;color:var(--green);font-weight:600;">${fmtVec(res2.out[t])}</td>
-      </tr>
-    `;
-  }
-
-  html += `
-    <div class="stage-card">
-      <div class="stage-header" onclick="toggleStage(this)">
-        <div class="stage-title">
-          <span>5️⃣ 阶段五：Pre-LN 2 (norm2) → 逐位置前馈网络 (FFN ${EMB_DIM}→${FFN_DIM}→${EMB_DIM}) → 残差连接 2</span>
-          <span class="badge">(1, ${T}, ${EMB_DIM}) → (1, ${T}, ${FFN_DIM}) → (1, ${T}, ${EMB_DIM})</span>
-        </div>
-        <span class="stage-toggle-hint">点击折叠/展开</span>
-      </div>
-      <div class="stage-body">
-        <div class="formula-box">
-          FFN(x_norm2) = Linear_${FFN_DIM}→${EMB_DIM}( GELU( Linear_${EMB_DIM}→${FFN_DIM}(x_norm2) ) )  |  x_block_out = x_res1 + ff_out
-        </div>
-        <div class="table-wrap"><table class="mat-table">
-          <thead>
-            <tr>
-              <th>Token</th>
-              <th>Pre-LN 2 输出 x_norm2</th>
-              <th>升维 Linear(${EMB_DIM}→${FFN_DIM}) 前${Math.min(6, FFN_DIM)}维</th>
-              <th>非线性激活 GELU(h1) 前${Math.min(6, FFN_DIM)}维</th>
-              <th>降维输出 ff_out (${EMB_DIM}维)</th>
-              <th>残差连接 2 输出 (x_res1 + ff_out)</th>
-            </tr>
-          </thead>
-          <tbody>${ffnRows}</tbody>
-        </table></div>
-      </div>
-    </div>
-  `;
-
-  // Stage 6: Final Norm & Output Logits & Next Token Prediction
-  const fln = outSt.final_norm;
-  let logitRows = "";
-  for (let t = 0; t < T; t++) {
-    const isLast = (t === T - 1);
-    let lCells = "";
-    for (let v = 0; v < TRACE.config.vocab_size; v++) {
-      const lv = outSt.logits_all[t][v];
-      const pv = outSt.probs_all[t][v];
-      const pct = fmt(pv * 100);
-      const tip = `位置 t${t} 预测词 ID=${v} ('${TRACE.vocab[v].token}'):\nLogit = ${fmt(lv)}\nSoftmax 概率 = ${pct}%`;
-      lCells += `<td data-tip="${escHtml(tip)}" style="${heatBg(pv, 0, 1, true)}">${fmt(lv)} <span style="color:var(--muted);font-size:0.92em;">(${pct}%)</span></td>`;
-    }
-    logitRows += `
-      <tr class="${isLast ? 'selected-row' : ''}">
-        <td class="row-lbl">${escHtml(tLabels[t])} ${isLast ? '⬅ 末尾预测步' : ''}</td>
-        <td style="text-align:left;">${fmtVec(fln.out[t])}</td>
-        ${lCells}
-      </tr>
-    `;
-  }
-
-  let candRows = "";
-  pred.candidates.forEach(c => {
-    const pct = fmt(c.prob * 100);
-    candRows += `
-      <tr class="${c.is_selected ? 'selected-row' : ''}">
-        <td class="row-lbl">ID=${c.id} ('${escHtml(c.token)}')</td>
-        <td>${fmt(c.logit)}</td>
-        <td>${pct}%</td>
-        <td style="text-align:left;">
-          <div class="prob-bar-wrap">
-            <div class="prob-bar ${c.is_selected ? 'best' : ''}" style="width:${Math.max(2, c.prob*100)}%"></div>
-          </div>
-          ${c.is_selected ? '<span style="color:var(--green);font-weight:700;margin-left:8px;">✔ Argmax 选中</span>' : ''}
-        </td>
-      </tr>
-    `;
-  });
-
-  html += `
-    <div class="stage-card">
-      <div class="stage-header" onclick="toggleStage(this)">
-        <div class="stage-title">
-          <span>6️⃣ 阶段六：最终层归一化 (final_norm)、词表投影 (out_head) 与 下一个词采样决策</span>
-          <span class="badge">(1, ${T}, ${EMB_DIM}) → Logits (1, ${T}, ${CFG.vocab_size}) → Argmax: ID=${pred.next_token_id} ('${escHtml(pred.next_token_str)}')</span>
-        </div>
-        <span class="stage-toggle-hint">点击折叠/展开</span>
-      </div>
-      <div class="stage-body">
-        <div class="grid-2">
-          <div class="sub-box">
-            <h4><span>全序列每个位置的 Final LayerNorm 与 ${CFG.vocab_size} 词表 Logits (括号内为概率)</span></h4>
-            <div class="table-wrap"><table class="mat-table">
-              <thead>
-                <tr>
-                  <th>Token</th>
-                  <th>final_norm(x) (${EMB_DIM}维)</th>
-                  ${TRACE.vocab.map(v => `<th>ID=${v.id}<br/>'${escHtml(v.token)}'</th>`).join("")}
-                </tr>
-              </thead>
-              <tbody>${logitRows}</tbody>
-            </table></div>
-          </div>
-          <div class="sub-box">
-            <h4><span>末尾时间步 ${escHtml(pred.last_token_label)} 候选词概率分布与贪婪采样</span></h4>
-            <div class="table-wrap"><table class="mat-table">
-              <thead>
-                <tr>
-                  <th>候选 Token</th>
-                  <th>Logit 得分</th>
-                  <th>Softmax 概率</th>
-                  <th>概率分布可视化 & 决策</th>
-                </tr>
-              </thead>
-              <tbody>${candRows}</tbody>
-            </table></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-
-  return html;
+  return `<div class="tensor">${title ? `<h4>${title}</h4>` : ""}${body}</div>`;
 }
 
-function renderCompareView() {
-  const comparisons = TRACE.comparisons || {};
-  const inv = comparisons.invariance || {};
-  const checks = comparisons.invariance_checks || [];
-  const tolerance = Number(inv.tolerance || 0);
-  const toleranceText = fmtDiagnostic(tolerance);
-  const checksPass = checks.length > 0 && checks.every(c => c.passed === true && Number(c.max_diff) <= tolerance);
-  const verified = inv.status === "verified" && checksPass;
-  const checkRows = checks.map(c => {
-    const passed = c.passed === true && Number(c.max_diff) <= tolerance;
-    const status = verified && passed ? "通过 tolerance 检查" : (passed ? "单项通过；整体条件未确认" : "未通过 tolerance 检查");
-    return "<tr><td class=\"row-lbl\">" + escHtml(c.name) + "</td><td>" + fmtDiagnostic(Number(c.max_diff)) + "</td><td>" + status + "</td></tr>";
-  }).join("");
+function sequence(title,data,tips=null) {
+  return `<div class="sequence">${matrix(title,data,names(),token,"d",tips,true)}</div>`;
+}
 
-  let kvContent = "";
-  if (verified) {
-    const stepA = TRACE.steps.find(s => s.step_num === inv.step_a);
-    const stepB = TRACE.steps.find(s => s.step_num === inv.step_b);
-    if (stepA && stepB) {
-      const blockA = stepA.blocks[0];
-      const blockB = stepB.blocks[0];
-      const prefixLen = Math.min(inv.prefix_len, stepA.seq_len, stepB.seq_len);
-      const rows = Array.from({length: prefixLen}, (_, t) =>
-        "<tr><td class=\"row-lbl\">" + escHtml(stepA.token_labels[t]) + "</td>" +
-        "<td style=\"text-align:left;color:var(--accent);\">" + fmtVec(blockA.att.k_merged[t]) + "</td>" +
-        "<td style=\"text-align:left;color:var(--accent);\">" + fmtVec(blockB.att.k_merged[t]) + "</td>" +
-        "<td style=\"text-align:left;color:var(--purple);\">" + fmtVec(blockA.att.v_merged[t]) + "</td>" +
-        "<td style=\"text-align:left;color:var(--purple);\">" + fmtVec(blockB.att.v_merged[t]) + "</td></tr>"
-      ).join("");
-      kvContent = "<div class=\"sub-box\"><h4><span>Step " + stepA.step_num + " 与 Step " + stepB.step_num + " 的 K / V 实测对照</span></h4>" +
-        "<div class=\"table-wrap\"><table class=\"mat-table\"><thead><tr><th>相同前缀位置</th><th>Step " + stepA.step_num + " K (T=" + stepA.seq_len + ")</th><th>Step " + stepB.step_num + " K (T=" + stepB.seq_len + ")</th><th>Step " + stepA.step_num + " V</th><th>Step " + stepB.step_num + " V</th></tr></thead><tbody>" + rows + "</tbody></table></div></div>";
-    }
+function vectors(pairs, tips=null) {
+  return matrix("",pairs.map(p=>p[1]),pairs.map(p=>p[0]),pairs.length-1,"d",tips);
+}
+
+function architecture(stage) {
+  return `diagrams/gpt2toy-architecture.html?step=${step?.step_num || 1}&amp;token=${token}&amp;stage=${stage}`;
+}
+
+function stage(id, title, shape, note, content, cls="") {
+  const key = id.split("-")[0];
+  return `<details class="stage ${cls}" id="${id}" open>
+    <summary>${title}<span class="shape">${shape}</span></summary>
+    <div class="inside"><div class="split"><p>${note}</p><a href="${architecture(key)}">架构位置 ↗</a></div>
+    ${content}</div></details>`;
+}
+
+function unit(id,title,content) {
+  const link = id ? `<a href="${architecture(id.split("-")[0])}">架构位置 ↗</a>` : "";
+  return `<div class="unit" id="${id}"><div class="split"><h3>${title}</h3>${link}</div>${content}</div>`;
+}
+
+function dims(d) {
+  return `[1, ${step.seq_len}, ${d}]`;
+}
+
+function linearCheck(label, inputs, weight, bias, output) {
+  const rows = output.map((value,d) =>
+    `<tr><td>${label}[${d}]</td><td class="expr">${dot(inputs,weight[d],bias?.[d])}</td><td>≈ ${fmt(value)}</td></tr>`);
+  return table(["输出",bias ? "输入 × 权重行 + 偏置" : "输入 × 权重行","实测"],rows);
+}
+
+function parameter(title, values, labels=null, focus=-1, heads=false) {
+  if (!values) return "";
+  const isVector = !Array.isArray(values[0]);
+  const data = isVector ? [values] : values;
+  const size = data.length * data[0].length;
+  const axes = labels || data.map((_,d) => {
+    if (isVector) return title;
+    return heads ? `out${d} · H${Math.floor(d/cfg.head_dim)} d${d%cfg.head_dim}` : `out${d}`;
+  });
+  const shape = isVector ? values.length : `${data.length} × ${data[0].length}`;
+  return `<div data-params="${size}">${matrix(`${title} · [${shape}] · ${size} 个参数`,data,axes,focus,isVector || labels ? "d" : "in")}</div>`;
+}
+
+function linearParams(name, weight, bias, heads=false) {
+  return parameter(name+".weight",weight,null,-1,heads) + parameter(name+".bias",bias);
+}
+
+function vocabLabels() {
+  return TRACE.vocab.map(v => `ID ${v.id} · ${esc(v.token)}`);
+}
+
+function embeddingParams() {
+  return grid([parameter("tok_emb.weight",weights.tok_emb_weight,vocabLabels(),step?.input_ids[token]),
+    parameter("pos_emb.weight",weights.pos_emb_weight,weights.pos_emb_weight.map((_,i)=>"Pos "+i),token)]);
+}
+
+function normParams(scale,shift) {
+  return grid([parameter("γ · scale",scale),parameter("β · shift",shift)]);
+}
+
+function embedding() {
+  const e = step.embeddings;
+  const id = step.input_ids[token];
+  const tip = (t,d) => `t${t} · d${d}  tok[${step.input_ids[t]}] + pos[${t}]\n${fmt(e.tok_embeds[t][d])} + ${term(e.pos_embeds[t][d])} ≈ ${fmt(e.x_emb[t][d])}`;
+  return stage("embedding","词嵌入与位置嵌入",`[1, ${step.seq_len}] → ${dims(cfg.emb_dim)}`,
+    "用词表 ID 和窗口内的位置分别查表。两个向量逐项相加，得到残差流的起点。",
+    vectors([[`tok[${id}]`,e.tok_embeds[token]],[`pos[${token}]`,e.pos_embeds[token]],["x = tok + pos",e.x_emb[token]]],
+      (_,d)=>tip(token,d)) +
+    fold("逐项验算与 Dropout 输出",formula(e.x_emb[token].map((_,d)=>tip(token,d)).join("<br>")) +
+      formula(`drop_emb(x) ≈ ${vec(e.x_after_drop[token])} · ${step.training ? "训练模式" : "推理模式，Dropout 关闭"}`)) +
+    fold("查表权重",embeddingParams()) +
+    fold("查看所有位置",grid([sequence("词嵌入",e.tok_embeds),sequence("位置嵌入",e.pos_embeds),
+      sequence("融合结果",e.x_emb,tip),sequence("drop_emb 输出",e.x_after_drop)])) + source("GPTModel"));
+}
+
+function normalization(id,title,n,scale,shift) {
+  const x = n.in[token];
+  const tip = (t,d) => `(${fmt(n.in[t][d])} − ${term(n.mean[t])}) / ${fmt(n.std[t])} × ${term(scale[d])} + ${term(shift[d])} ≈ ${fmt(n.out[t][d])}`;
+  const stats = t => [fmt(n.mean[t]),fmt(n.var[t]),fmt(n.std[t]),diagnostic(n.post_mean[t]),fmt(n.post_var[t])];
+  const computation = formula(`μ = (${x.map(term).join(" + ")}) / ${x.length} ≈ ${fmt(n.mean[token])}<br>
+    σ² = Σ(xᵢ − μ)² / ${x.length} ≈ ${fmt(n.var[token])}　　
+    s = √(σ² + ${diagnostic(n.eps)}) ≈ ${fmt(n.std[token])}`) +
+    vectors([["(x − μ) / s",n.norm_raw[token]],["γ",scale],["β",shift],["γ × 标准化值 + β",n.out[token]]]) +
+    formula(x.map((_,d)=>`d${d}　${tip(token,d)}`).join("<br>"));
+  return stage(id,title,dims(x.length),"在同一位置的特征维上求均值和总体方差，再按维度缩放、平移。",
+    formula(`μ ≈ ${fmt(n.mean[token])}　 σ² ≈ ${fmt(n.var[token])}　 s = √(σ² + ε) ≈ ${fmt(n.std[token])}　 y = γ × (x − μ) / s + β`) +
+    vectors([["输入 x",x],["输出 y",n.out[token]]],(_,d)=>tip(token,d)) +
+    fold("逐项验算与 γ、β",computation) +
+    fold("查看所有位置与归一化后统计",table(["位置","μ","σ²","s","输出均值","输出方差"],names().map((name,i)=>row([name,...stats(i)],marker(i)))) +
+      grid([sequence("输入",n.in),sequence("标准化值",n.norm_raw),sequence("输出",n.out,tip)])) +
+    source("LayerNorm"));
+}
+
+function residual(id,title,r,skip,branch) {
+  const tip = (t,d) => `${fmt(r.shortcut[t][d])} + ${term(r.sublayer_out[t][d])} ≈ ${fmt(r.out[t][d])}`;
+  return stage(id,title,dims(cfg.emb_dim),`旁路保留 ${skip}，加上 ${branch} 经 drop_shortcut 后的增量。`,
+    vectors([[skip,r.shortcut[token]],["＋ "+branch,r.sublayer_out[token]],["残差输出",r.out[token]]],(_,d)=>tip(token,d)) +
+    fold("逐项验算",formula(r.out[token].map((_,d)=>`d${d}　${tip(token,d)}`).join("<br>"))) +
+    fold("查看所有位置",grid([sequence(skip,r.shortcut),sequence(branch,r.sublayer_out),sequence("残差输出",r.out,tip)])) +
+    source("TransformerBlock"),"residual");
+}
+
+const projections = [["Q","W_query","q"],["K","W_key","k"],["V","W_value","v"]];
+
+function qkvParams(w) {
+  return grid(projections.map(([,key])=>`<div>${linearParams(key,w[key],w[key+"_bias"],true)}</div>`));
+}
+
+function headMatrix(head, values, title, probability=false) {
+  const rows = values.map((valuesRow,i) => {
+    const cells = valuesRow.map((v,j) => {
+      const tip = `Q t${i} · K t${j}\n${dot(head.q[i],head.k[j])} ≈ ${fmt(head.raw_scores[i][j])}\n遮罩后 ${head.mask_bool[i][j] ? "−∞" : fmt(head.raw_scores[i][j])} → 缩放 ${fmt(head.masked_scores[i][j])} → 权重 ${fmt(head.attn_weights[i][j])}`;
+      const cls = [v === "-Infinity" ? "mask" : "",prefixLength() && j === prefixLength() ? "fresh" : ""].join(" ");
+      const opacity = probability ? v*.46 : Math.min(.38,Math.abs(v)*.32);
+      const color = v < 0 ? "211,68,71" : "15,151,132";
+      const style = typeof v === "number" ? `background-color:rgba(${color},${opacity})` : "";
+      return `<td class="${cls}" style="${style}" data-tip="${esc(tip)}">${fmt(v)}</td>`;
+    });
+    return `<tr class="${marker(i)}"><td>t${i}</td>${cells.join("")}</tr>`;
+  });
+  return `<div><h4>${title}</h4>${table(["Q ↓　K →",...values.map((_,i)=>"t"+i)],rows)}</div>`;
+}
+
+function softmaxCheck(logits,probs,labels) {
+  const largest = Math.max(...logits.map(Number));
+  const terms = logits.map(v=>Math.exp(Number(v)-largest));
+  const sum = terms.reduce((a,b)=>a+b,0);
+  return formula(`m = max(z) ≈ ${fmt(largest)}　 S = Σ exp(z − m) ≈ ${fmt(sum)}　 pᵢ = exp(zᵢ − m) / S`) +
+    table(["位置 / 候选","z","exp(z − m)","概率"],labels.map((name,i)=>row([name,fmt(logits[i]),diagnostic(terms[i]),fmt(probs[i])])));
+}
+
+function maskedDots(head) {
+  return head.raw_scores.map((r,i)=>r.map((v,j)=>head.mask_bool[i][j] ? "-Infinity" : v));
+}
+
+function evolve(head,h) {
+  const masked = maskedDots(head);
+  const query = head.q[token];
+  const raw = head.raw_scores[token];
+  const scaled = head.masked_scores[token];
+  const probs = head.attn_weights[token];
+  const rows = raw.map((v,j)=>row([names()[j],fmt(v),fmt(masked[token][j]),fmt(scaled[j]),fmt(probs[j])],
+    prefixLength() && j === prefixLength() ? "new" : ""));
+  const evolution = table(["Key","Q · K","遮罩后","÷ √"+cfg.head_dim,"权重"],rows);
+  const scalar = table(["Key","Q · K","点积"],raw.map((v,j)=>row([names()[j],dot(query,head.k[j]),fmt(v)]))) +
+    softmaxCheck(scaled,probs,names());
+  return `<div><h4>Head ${h} · Query t${token}</h4>${evolution}
+    ${fold("展开点积与 Softmax 分母",scalar)}</div>`;
+}
+
+function matrices(head,h) {
+  const masked = maskedDots(head);
+  return `<h4>Head ${h} · ${step.seq_len} × ${step.seq_len}</h4>` +
+    grid([headMatrix(head,head.raw_scores,"① QKᵀ"),headMatrix(head,masked,"② 未来位置填 −∞"),
+      headMatrix(head,head.masked_scores,"③ 除以 √"+cfg.head_dim),headMatrix(head,head.attn_weights,"④ 沿行 Softmax",true)],"matrices");
+}
+
+function attention(b,w,suffix) {
+  const att = b.att;
+  const heads = att.heads;
+  const input = b.norm1.out[token];
+  const qkv = projections.map(([label,,key])=>[label,att[key+"_merged"][token]]);
+  const qkvCalc = projections.map(([label,key,k]) =>
+    linearCheck(label,input,w[key],w[key+"_bias"],att[k+"_merged"][token])).join("");
+  const splitRows = heads.map((head,h)=>row([`H${h} · d${h*cfg.head_dim}…d${(h+1)*cfg.head_dim-1}`,
+    vec(head.q[token]),vec(head.k[token]),vec(head.v[token])]));
+  const weighted = heads.map((head,h) => {
+    const a = head.attn_weights[token];
+    const rows = names().map((name,j)=>row([name,fmt(a[j]),vec(head.v[j]),vec(head.v[j].map(x=>x*a[j]))],marker(j)));
+    const sums = head.context_head[token].map((answer,d)=>`d${d}　${dot(a,head.v.map(v=>v[d]))} ≈ ${fmt(answer)}`);
+    return `<div><h4>Head ${h}</h4>` + table(["来源","权重 A","V","A × V"],rows) + formula(sums.join("<br>")) + "</div>";
+  });
+  const output = att.out_proj_out[token];
+  const merged = att.context_merged[token];
+  const boundary = prefixLength();
+  const overview = unit("qkv"+suffix,"① 投影 · 同一输入产生三组向量",
+    formula("Q、K、V 分别计算 X × Wᵀ"+(w.W_query_bias ? " + b" : "，本例无偏置")) +
+    vectors([["norm1",input],...qkv]) + fold("逐维验算 Q、K、V",qkvCalc) +
+    fold("投影权重",qkvParams(w)) +
+    fold("查看所有位置",grid(projections.map(([label,,key])=>sequence(label,att[key+"_merged"]))))) +
+    unit("split"+suffix,"② 拆头 · 每个头读取连续的特征列",
+      formula(`view [1, ${step.seq_len}, ${heads.length}, ${cfg.head_dim}] → transpose(1, 2) → [1, ${heads.length}, ${step.seq_len}, ${cfg.head_dim}]`) +
+      table(["输出列","Query","Key","Value"],splitRows) +
+      fold("查看拆头后的所有位置",grid(heads.flatMap((head,h)=>projections.map(([label,,k])=>sequence(`H${h} · ${label}`,head[k]))))));
+  const scores = unit("scores"+suffix,"③ 点积 → ④ 因果遮罩 → ⑤ 缩放",
+    `<p>每行代表一个 Query。第 i 行只能看到 t0 至 ti，未来的 Key 在求概率前已被屏蔽。</p>` +
+    formula(`Z = mask(QKᵀ) / √${cfg.head_dim}　·　遮罩缓冲区 ${w.causal_mask.length} × ${w.causal_mask.length}，本步取左上 ${step.seq_len} × ${step.seq_len}`) +
+    fold("查看因果遮罩 · 1 表示屏蔽",matrix("缓冲区",w.causal_mask,w.causal_mask.map((_,i)=>"t"+i),token,"t") +
+      matrix("实际切片",heads[0].mask_bool.map(r=>r.map(Number)),names(),token,"t"))) +
+    unit("softmax"+suffix,"⑥ 沿 Key 轴做 Softmax，得到每个来源的权重",
+      `<p>每个头独立归一化。除以 √${cfg.head_dim} 可以控制点积尺度，推理时注意力 Dropout 关闭。</p>` +
+      grid(heads.map(evolve)) +
+      fold("查看全部 Query × Key 矩阵",`<p class="legend">${names().join("　")}${boundary ? "　绿色分界线标出新增行和列" : ""}</p>` + heads.map(matrices).join(""),"all-matrices"));
+  const context = unit("context"+suffix,"⑦ 按权重汇总每个位置的 Value",
+    vectors(heads.map((head,h)=>["Head "+h+" · A @ V",head.context_head[token]])) +
+    fold("按来源查看每一项贡献",grid(weighted)) +
+    fold("查看所有位置的聚合结果",grid(heads.map((head,h)=>sequence("Head "+h,head.context_head))))) +
+    unit("projection"+suffix,"⑧ 拼接各头，再投影回残差流",
+      formula("transpose → contiguous → view　·　att_out = concat × W_outᵀ + b_out") +
+      vectors([["Concat",merged],["att_out",output]]) +
+      fold("逐维验算输出投影",linearCheck("out",merged,w.out_proj_weight,w.out_proj_bias,output)) +
+      fold("输出投影权重及偏置",linearParams("out_proj",w.out_proj_weight,w.out_proj_bias)) +
+      fold("查看所有位置",grid([sequence("拼接",att.context_merged),sequence("输出",att.out_proj_out)])));
+  return stage("attention"+suffix,"多头自注意力",`${dims(cfg.emb_dim)} → ${heads.length} 头 × ${cfg.head_dim} 维 → ${dims(cfg.emb_dim)}`,
+    "Query 表达当前位置的需求，Key 用于匹配，Value 提供要汇入的信息。",overview+scores+context+source("MultiHeadAttention"),"attention");
+}
+
+function feedForward(b,w,suffix) {
+  const input = b.norm2.out[token];
+  const ff = b.ffn;
+  const h = ff.fc1_out[token];
+  const g = ff.gelu_out[token];
+  const out = ff.fc2_out[token];
+  const gelu = h.map((x,i)=>row(["d"+i,fmt(x),fmt(Math.tanh(Math.sqrt(2/Math.PI)*(x+.044715*x**3))),fmt(g[i])]));
+  return stage("ffn"+suffix,"逐位置前馈网络 · FFN",`${dims(input.length)} → ${dims(h.length)} → ${dims(out.length)}`,
+    "每个位置独立使用同一组权重。先扩展特征，再施加非线性，最后投影回原维度。",
+    unit("fc1"+suffix,"Linear 1 · 升维",formula(`h = ${vec(input)} × W₁ᵀ + b₁`) +
+      fold("逐维验算升维",linearCheck("h",input,w.ff_fc1_weight,w.ff_fc1_bias,h)) +
+      fold("升维权重及偏置",linearParams("fc1",w.ff_fc1_weight,w.ff_fc1_bias))) +
+    unit("gelu"+suffix,"GELU · 对齐查看全部激活值",
+      vectors([["h",h],["GELU(h)",g]]) +
+      fold("逐元素验算 GELU",formula("u = √(2/π) × (h + 0.044715 × h³)　·　GELU(h) = h × (1 + tanh(u)) / 2") +
+        table(["维度","h","tanh(u)","GELU(h)"],gelu)) + source("GELU")) +
+    unit("fc2"+suffix,"Linear 2 · 降维",formula(`ff_out = GELU(h) × W₂ᵀ + b₂ ≈ ${vec(out)}`) +
+      fold(`逐维验算 · 每个输出的 ${h.length} 项贡献与偏置`,
+        matrix("各维贡献 · GELU(h)[i] × W₂[out, i]",w.ff_fc2_weight.map(r=>r.map((v,i)=>v*g[i])),out.map((_,i)=>"out"+i)) +
+        linearCheck("ff_out",g,w.ff_fc2_weight,w.ff_fc2_bias,out)) +
+      fold("降维权重及偏置",linearParams("fc2",w.ff_fc2_weight,w.ff_fc2_bias))) +
+    fold("查看所有位置的完整 FFN",sequence("Linear 1",ff.fc1_out)+sequence("GELU",ff.gelu_out)+sequence("Linear 2",ff.fc2_out)) +
+    source("FeedForward"));
+}
+
+function blockView(b,i) {
+  const w = weights.blocks[i];
+  const suffix = i ? "-"+i : "";
+  return `<div id="block${suffix}">` +
+    (step.blocks.length > 1 ? `<h2>TransformerBlock ${i}</h2>` : "") +
+    normalization("norm1"+suffix,"前置归一化 · norm1",b.norm1,w.norm1_scale,w.norm1_shift) +
+    attention(b,w,suffix) + residual("res1"+suffix,"残差相加 ①",b.res1,"Block 输入","注意力输出") +
+    normalization("norm2"+suffix,"前置归一化 · norm2",b.norm2,w.norm2_scale,w.norm2_shift) +
+    feedForward(b,w,suffix) + residual("res2"+suffix,"残差相加 ②",b.res2,"残差 ①","FFN 输出") + "</div>";
+}
+
+function distribution(logits,probs,selected) {
+  return table(["候选词","Logit","概率","概率分布","选择"],TRACE.vocab.map(({id,token:word}) => {
+    const pct = probs[id]*100;
+    return row([`ID ${id} · ${esc(word)}`,fmt(logits[id]),fmt(pct)+"%",
+      `<span class="bar"><i style="width:${pct}%"></i></span>`,id===selected ? "Argmax" : ""],id===selected ? "winner" : "");
+  }));
+}
+
+function outputView() {
+  const o = step.output_stage;
+  const p = step.prediction;
+  const last = step.seq_len-1;
+  const logits = o.logits_all[token];
+  const probs = o.probs_all[token];
+  const labels = vocabLabels();
+  const band = compact.matches ? 3 : labels.length;
+  let all = "";
+  for (let start = 0; start < labels.length; start += band) {
+    const rows = names().map((name,i) => row([name,...o.logits_all[i].slice(start,start+band).map((v,j) =>
+      `<span data-tip="${labels[start+j]} · t${i}">${fmt(v)}<br>${fmt(o.probs_all[i][start+j]*100)}%</span>`)],marker(i)));
+    all += table(["位置",...labels.slice(start,start+band)],rows);
   }
-  const invReason = inv.reason || (inv.status === "verified" && !checksPass ? "逐张量检查缺失或未通过 tolerance，不能标记为已验证。" : "没有符合条件的比较资料。");
-  const invText = verified
-    ? "比较 Step " + inv.step_a + " (T=" + inv.seq_len_a + ") 与 Step " + inv.step_b + " (T=" + inv.seq_len_b + ") 的 " + inv.prefix_len + " 个相同前缀位置；tolerance=" + toleranceText + "。"
-    : "未确认可复用的相同前缀。状态：" + escHtml(inv.status || "not_comparable") + "。原因：" + escHtml(invReason);
-  const kvExplanation = verified
-    ? "因果遮罩排除未来 Token。当两次前向传播使用相同前缀与位置索引、推断模式关闭 Dropout 时，可以按 tolerance " + toleranceText + " 比较并复用历史 K/V。本次检查通过；不同硬件或核心仍可能产生微小浮点差异。"
-    : "因果遮罩只排除未来 Token。复用历史 K/V 还要求相同前缀与位置索引、推断模式关闭 Dropout，并按 tolerance 检查；这份记录没有通过完整条件，不能当作 KV Cache 成功证明。";
+  return normalization("final","最终归一化 · final_norm",o.final_norm,weights.final_norm_scale,weights.final_norm_shift) +
+    stage("logits","词表投影 · LM Head",`${dims(cfg.emb_dim)} → ${dims(logits.length)}`,
+      `当前位置 t${token} 的隐藏向量与每个词表权重行做点积，得到词表得分。`,
+      formula(`logits[t${token}] = ${vec(o.final_norm.out[token])} × W_vocabᵀ`) +
+      distribution(logits,probs,token===last ? p.next_token_id : null) +
+      fold("逐词验算 Logits 与概率",linearCheck("ID",o.final_norm.out[token],weights.out_head_weight,null,logits) +
+        softmaxCheck(logits,probs,vocabLabels())) +
+      fold("查看 LM Head 权重",parameter("out_head.weight",weights.out_head_weight,vocabLabels(),token===last ? p.next_token_id : -1)) +
+      fold("查看所有位置的 Logits 和概率",all,"sequence-table") + source("GPTModel")) +
+    stage("decision","贪婪解码与追加",`[1, ${logits.length}] → [1, 1]`,
+      `生成只取末尾 t${last} 的最大 Logit。Softmax 概率帮助比较候选词，选择直接使用 Logits。`,
+      (token!==last ? distribution(p.logits_last,p.probs_last,p.next_token_id) : "") +
+      formula(`argmax(${vec(p.logits_last)}) → ID ${p.next_token_id} · ${esc(p.next_token_str)}　 (${fmt(p.probs_last[p.next_token_id]*100)}%)`) +
+      `<p>追加后　<code>[${p.updated_ids.join(", ")}]</code>　<strong>${esc(p.updated_text)}</strong></p>
+       <p>循环固定生成 ${TRACE.steps.length} 步，遇到 <code>&lt;|endoftext|&gt;</code> 也继续到设定步数。</p>` +
+      (stepIndex()+1<TRACE.steps.length ? `<button data-step="${stepIndex()+1}">将新序列送入下一步 →</button>` : "") +
+      source("generate_text_simple"));
+}
 
-  const same = comparisons.same_token_diff_pos || {available: false, reason: "没有提供同 Token 不同位置比较。"};
-  let sameContent;
-  if (!same.available) {
-    sameContent = "<div class=\"formula-box\">此比较不可用：" + escHtml(same.reason || "未提供比较记录。") + "</div>";
-  } else {
-    const trace = same.trace;
-    const emb = trace.embeddings;
-    const block = trace.blocks[0];
-    const out = trace.output_stage;
-    const posA = same.pos_a;
-    const posB = same.pos_b;
-    const head = block.att.heads[0];
-    const predA = same.prediction_a;
-    const predB = same.prediction_b;
-    const token = escHtml(same.token_str);
-    const outcome = same.logits_equal
-      ? "logits_equal=true：两个位置的 logits 相同。"
-      : "logits_equal=false：两个位置的 logits 不同；argmax 是否不同以列出的实际结果为准。";
-    sameContent = "<div class=\"formula-box\">比较来源：固定独立输入 <code>" + escHtml(same.input_text) + "</code> (IDs: " + escHtml(JSON.stringify(same.input_ids)) + ")；不是自回归生成步骤。相同 Token " + token + " (ID=" + same.token_id + ") 出现在位置 " + posA + " 与 " + posB + "。</div>" +
-      "<div class=\"table-wrap\"><table class=\"mat-table\"><thead><tr><th>计算阶段</th><th>Pos " + posA + " (" + token + ")</th><th>Pos " + posB + " (" + token + ")</th><th>实测结果</th></tr></thead><tbody>" +
-      "<tr><td class=\"row-lbl\">词嵌入</td><td>" + fmtVec(emb.tok_embeds[posA]) + "</td><td>" + fmtVec(emb.tok_embeds[posB]) + "</td><td>token_embeddings_equal=" + same.token_embeddings_equal + "</td></tr>" +
-      "<tr><td class=\"row-lbl\">位置嵌入</td><td>" + fmtVec(emb.pos_embeds[posA]) + " (Pos=" + posA + ")</td><td>" + fmtVec(emb.pos_embeds[posB]) + " (Pos=" + posB + ")</td><td>position_embeddings_equal=" + same.position_embeddings_equal + "</td></tr>" +
-      "<tr><td class=\"row-lbl\">融合输入 x_emb</td><td>" + fmtVec(emb.x_emb[posA]) + "</td><td>" + fmtVec(emb.x_emb[posB]) + "</td><td>词嵌入与位置嵌入相加</td></tr>" +
-      "<tr><td class=\"row-lbl\">Head " + head.head_idx + " 注意力权重（首头示例）</td><td>" + fmtVec(head.attn_weights[posA]) + "</td><td>" + fmtVec(head.attn_weights[posB]) + "</td><td>每个位置可见的因果前缀长度不同</td></tr>" +
-      "<tr><td class=\"row-lbl\">首个 Block 输出</td><td>" + fmtVec(block.res2.out[posA]) + "</td><td>" + fmtVec(block.res2.out[posB]) + "</td><td>取自独立比较 trace 的首层</td></tr>" +
-      "<tr><td class=\"row-lbl\">Logits (" + CFG.vocab_size + " 维)</td><td>" + fmtVec(out.logits_all[posA]) + "</td><td>" + fmtVec(out.logits_all[posB]) + "</td><td>logits_equal=" + same.logits_equal + "；" + outcome + "</td></tr>" +
-      "<tr><td class=\"row-lbl\">实际 Argmax</td><td>ID=" + predA.id + " ('" + escHtml(predA.token) + "')</td><td>ID=" + predB.id + " ('" + escHtml(predB.token) + "')</td><td>按比较记录展示，未假定两个预测不同</td></tr>" +
-      "</tbody></table></div>";
+function tokenPath() {
+  const rows = [];
+  function add(stageId,label,values,note) {
+    rows.push(row([`<a href="#${stageId}">${label}</a>`,vec(values[token]),note]));
   }
+  add("embedding","嵌入",step.embeddings.x_emb,"词表向量 + 位置向量");
+  step.blocks.forEach((b,i)=>{
+    const suffix = i ? "-"+i : "";
+    const label = step.blocks.length > 1 ? `B${i} · ` : "";
+    add("norm1"+suffix,label+"LN1",b.norm1.out,"归一化");
+    add("attention"+suffix,"多头注意力",b.att.out_proj_out,"汇入可见位置的信息");
+    add("res1"+suffix,"残差 ①",b.res1.out,"加回块输入");
+    add("norm2"+suffix,"LN2",b.norm2.out,"归一化");
+    add("ffn"+suffix,"FFN",b.ffn.fc2_out,"逐位置变换");
+    add("res2"+suffix,"残差 ②",b.res2.out,"加回残差 ①");
+  });
+  add("final","最终 LN",step.output_stage.final_norm.out,"进入词表投影");
+  add("logits","Logits",step.output_stage.logits_all,token===step.seq_len-1 ? "用于本步预测" : "本步只读取末尾位置");
+  return fold(`沿 t${token} 查看各阶段输出`,table(["跳转到阶段","输出向量","作用"],rows,"path"),"overview");
+}
 
-  return "<div class=\"stage-card\"><div class=\"stage-header\" onclick=\"toggleStage(this)\"><div class=\"stage-title\"><span>⚡ 跨步因果不变性与 K/V 比较</span><span class=\"badge " + (verified ? "green" : "amber") + "\">" + (verified ? "已按 tolerance 验证" : "未验证") + "</span></div></div>" +
-    "<div class=\"stage-body\"><div class=\"formula-box\">" + invText + "<br/>" + kvExplanation + "</div><div class=\"grid-2\"><div class=\"sub-box\"><h4><span>逐张量最大绝对误差与检查结果</span></h4>" +
-    "<div class=\"table-wrap\"><table class=\"mat-table\"><thead><tr><th>比较张量</th><th>最大绝对误差</th><th>结果</th></tr></thead><tbody>" + (checkRows || "<tr><td colspan=\"3\">没有逐张量检查资料</td></tr>") + "</tbody></table></div></div>" + kvContent + "</div></div></div>" +
-    "<div class=\"stage-card\"><div class=\"stage-header\" onclick=\"toggleStage(this)\"><div class=\"stage-title\"><span>🔍 同一 Token 位于不同位置的深度比较</span><span class=\"badge amber\">来源为固定独立输入</span></div></div><div class=\"stage-body\">" + sameContent + "</div></div>";
+function deltaView(prefix) {
+  const previous = TRACE.steps.find(s => s.step_num === inv.step_a);
+  if (!previous || !step.blocks.length) return "";
+  const comparison = step.blocks.map((block,index) => {
+    const oldHeads = previous.blocks[index].att.heads;
+    const items = block.att.heads.map((head,h) => {
+      const rows = head.attn_weights.map((r,i) => {
+        const cells = r.map((v,j) => {
+          const old = i<prefix && j<prefix ? oldHeads[h].attn_weights[i][j] : null;
+          const label = old == null ? fmt(v) : `${fmt(old)} → ${fmt(v)}`;
+          return `<td class="${j===prefix ? "fresh" : ""}">${label}</td>`;
+        });
+        return `<tr class="${marker(i)}"><td>t${i}</td>${cells.join("")}</tr>`;
+      });
+      return `<div><h4>Block ${index} · Head ${h}</h4>` + table(["Q ↓　K →",...names().map((_,i)=>"t"+i)],rows) + "</div>";
+    });
+    return grid(items);
+  });
+  return fold("对照新增的注意力行与列",`<p>历史区域按 Step ${previous.step_num} → Step ${step.step_num} 并列显示。新增列中历史 Query 对未来词元的权重为零，新增行显示新词元能看到的来源。</p>` + comparison.join(""));
+}
+
+function renderStepView() {
+  if (!step) return '<section class="intro">本次生成 0 步，输入即为最终序列。</section>';
+  const prefix = prefixLength();
+  const p = step.prediction;
+  const prev = TRACE.steps[stepIndex()-1];
+  let delta = "";
+  if (prefix) {
+    delta = `<p>前 ${prefix} 个位置通过 ${checks.length} 项前缀检查，本步重新计算整个窗口。绿色边界标出新增的行与列。
+      <button data-token="${prefix}">追踪新增 t${prefix}</button> <button data-view="compare">对照 K/V</button></p>` + deltaView(prefix);
+  } else if (prev && !prefix) {
+    delta = "<p>此步没有通过验证的可复用前缀，展示完整窗口。</p>";
+  }
+  return `<section class="intro"><div class="split">
+    <h2>Step ${step.step_num}　${esc(step.input_text)}　→　<strong>${esc(p.next_token_str)}</strong></h2>
+    <span>追踪 t${token} · ${esc(step.input_tokens[token])} · ID ${step.input_ids[token]}</span></div>
+    <p>${step.context_start ? esc(step.full_text)+" → " : ""}窗口取末尾至多 ${cfg.context_length} 个词元　<code>[${step.input_ids.join(", ")}]</code>　B = 1，T = ${step.seq_len}</p>
+    ${delta}<p class="muted">${precise ? "显示记录值，派生项按公式计算。" : "显示三位小数，验算使用未舍入的记录值，末位可能有差异。"} 序列矩阵中蓝色行对应追踪位置。</p>
+    ${tokenPath()}</section>` +
+    embedding() + step.blocks.map(blockView).join("") + outputView();
+}
+
+function weightGroup(title,content) {
+  return `<section class="panel weight-group"><h2>${title}</h2>${content}</section>`;
 }
 
 function renderWeightsView() {
-  const w = TRACE.weights;
+  const blocks = weights.blocks.map((w,i) => {
+    const prefix = `Block ${i} · `;
+    return weightGroup(prefix+"norm1",normParams(w.norm1_scale,w.norm1_shift)) +
+      weightGroup(prefix+"Q / K / V 投影",qkvParams(w)) +
+      weightGroup(prefix+"多头输出投影",linearParams("out_proj",w.out_proj_weight,w.out_proj_bias)) +
+      weightGroup(prefix+"norm2",normParams(w.norm2_scale,w.norm2_shift)) +
+      weightGroup(prefix+"FFN 升维",linearParams("fc1",w.ff_fc1_weight,w.ff_fc1_bias)) +
+      weightGroup(prefix+"FFN 降维",linearParams("fc2",w.ff_fc2_weight,w.ff_fc2_bias));
+  });
+  return `<section class="intro"><h2>全部 ${TRACE.param_stats.total_p} 个可学习参数</h2>
+    <p>线性层的每行对应一个输出维度，列对应输入维度。遮罩是缓冲区，GELU 和 Dropout 没有可学习参数。</p></section>` +
+    weightGroup("词表与位置嵌入",embeddingParams()) + blocks.join("") +
+    weightGroup("final_norm",normParams(weights.final_norm_scale,weights.final_norm_shift)) +
+    weightGroup("LM Head",parameter("out_head.weight",weights.out_head_weight,vocabLabels()));
+}
 
-  const tokRows = w.tok_emb_weight.map((r, i) =>
-    `<tr><td class="row-lbl">ID=${i} ('${escHtml(TRACE.vocab[i].token)}')</td>${r.map(v => `<td>${fmt(v)}</td>`).join("")}</tr>`
-  ).join("");
-
-  const posRows = w.pos_emb_weight.map((r, i) =>
-    `<tr><td class="row-lbl">Pos=${i}</td>${r.map(v => `<td>${fmt(v)}</td>`).join("")}</tr>`
-  ).join("");
-
-  function renderMatrix(mat, isHeadSplit=true) {
-    return mat.map((r, i) => {
-      const lbl = isHeadSplit ? `OutDim ${i} (Head ${Math.floor(i/HEAD_DIM)}, d${i%HEAD_DIM})` : `OutDim ${i}`;
-      return `<tr><td class="row-lbl">${lbl}</td>${r.map(v => `<td>${fmt(v)}</td>`).join("")}</tr>`;
+function renderCompareView() {
+  const a = TRACE.steps.find(s=>s.step_num===inv.step_a);
+  const b = TRACE.steps.find(s=>s.step_num===inv.step_b);
+  const summary = verified
+    ? `Step ${inv.step_a} 与 Step ${inv.step_b} 有 ${inv.prefix_len} 个相同前缀位置，${checks.length} 项检查通过，容差 ${diagnostic(inv.tolerance)}。`
+    : esc(inv.reason || "未确认相同前缀或逐张量检查未通过。");
+  const rows = checks.map(c => row([esc(c.name),diagnostic(Number(c.max_diff)),
+    c.passed && c.max_diff<=inv.tolerance ? "单项通过" : "未通过"]));
+  let content = `<section class="intro"><h2>跨步对比 · 因果注意力与 KV Cache</h2>
+    <p>${summary}</p><p>本例每步重算整个窗口。相同位置和相同上下文前缀在推理模式下可以检验 K、V 的可复用性。窗口滑动后位置会重新编号。</p></section>`;
+  if (rows.length) content += weightGroup("逐张量检查",table(["张量","最大绝对误差","结论"],rows));
+  if (verified && a && b) {
+    content += a.blocks.map((block,i) => {
+      const other = b.blocks[i].att;
+      const kv = a.token_labels.slice(0,inv.prefix_len).map((label,t) => row([esc(label),
+        vec(block.att.k_merged[t]),vec(other.k_merged[t]),vec(block.att.v_merged[t]),vec(other.v_merged[t])]));
+      return weightGroup(`Block ${i} · 历史 K/V`,table(["位置",`Step ${a.step_num} K`,`Step ${b.step_num} K`,`Step ${a.step_num} V`,`Step ${b.step_num} V`],kv));
     }).join("");
   }
-
-  const ohRows = w.out_head_weight.map((r, i) =>
-    `<tr><td class="row-lbl">ID=${i} ('${escHtml(TRACE.vocab[i].token)}')</td>${r.map(v => `<td>${fmt(v)}</td>`).join("")}</tr>`
-  ).join("");
-
-  const dimHeaders = Array.from({length: EMB_DIM}, (_, i) => `<th>in${i}</th>`).join("");
-  const outEmbParams = w.out_head_weight.length * EMB_DIM;
-  const tokenEmbParams = w.tok_emb_weight.length * EMB_DIM;
-  const positionEmbParams = w.pos_emb_weight.length * EMB_DIM;
-  const blockCards = w.blocks.map((bw, blockIdx) => {
-    const matrixHeaders = mat => Array.from({length: mat[0].length}, (_, i) => `<th>in${i}</th>`).join("");
-    const queryBias = bw.W_query_bias || [];
-    const keyBias = bw.W_key_bias || [];
-    const valueBias = bw.W_value_bias || [];
-    const matrixParams = mat => mat.length * (mat[0] || []).length;
-    return `
-      <div class="stage-card">
-        <div class="stage-header" onclick="toggleStage(this)">
-          <div class="stage-title"><span>📦 权重组 2：TransformerBlock ${blockIdx} 的 MultiHeadAttention 投影矩阵</span></div>
-        </div>
-        <div class="stage-body grid-4">
-          <div class="sub-box">
-            <h4><span>att.W_query.weight (${bw.W_query.length}×${bw.W_query[0].length})</span><span class="badge">${matrixParams(bw.W_query) + queryBias.length} params</span></h4>
-            <div class="table-wrap"><table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_query)}</tr></thead><tbody>${renderMatrix(bw.W_query)}</tbody></table></div>
-            ${queryBias.length ? `<div class="formula-box">bias: ${fmtVec(queryBias)}</div>` : ""}
-          </div>
-          <div class="sub-box">
-            <h4><span>att.W_key.weight (${bw.W_key.length}×${bw.W_key[0].length})</span><span class="badge">${matrixParams(bw.W_key) + keyBias.length} params</span></h4>
-            <div class="table-wrap"><table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_key)}</tr></thead><tbody>${renderMatrix(bw.W_key)}</tbody></table></div>
-            ${keyBias.length ? `<div class="formula-box">bias: ${fmtVec(keyBias)}</div>` : ""}
-          </div>
-          <div class="sub-box">
-            <h4><span>att.W_value.weight (${bw.W_value.length}×${bw.W_value[0].length})</span><span class="badge">${matrixParams(bw.W_value) + valueBias.length} params</span></h4>
-            <div class="table-wrap"><table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.W_value)}</tr></thead><tbody>${renderMatrix(bw.W_value)}</tbody></table></div>
-            ${valueBias.length ? `<div class="formula-box">bias: ${fmtVec(valueBias)}</div>` : ""}
-          </div>
-          <div class="sub-box">
-            <h4><span>att.out_proj.weight (${bw.out_proj_weight.length}×${bw.out_proj_weight[0].length})</span><span class="badge">${matrixParams(bw.out_proj_weight) + bw.out_proj_bias.length} params</span></h4>
-            <div class="table-wrap"><table class="mat-table"><thead><tr><th>OutDim</th>${matrixHeaders(bw.out_proj_weight)}</tr></thead><tbody>${renderMatrix(bw.out_proj_weight, false)}</tbody></table></div>
-            <div class="formula-box">out_proj.bias: ${fmtVec(bw.out_proj_bias)}</div>
-          </div>
-        </div>
-      </div>`;
-  }).join("");
-
-  return `
-    <div class="stage-card">
-      <div class="stage-header" onclick="toggleStage(this)">
-        <div class="stage-title"><span>📦 权重组 1：词嵌入表 tok_emb.weight (${w.tok_emb_weight.length}×${EMB_DIM}) 与位置嵌入表 pos_emb.weight (${w.pos_emb_weight.length}×${EMB_DIM})</span></div>
-      </div>
-      <div class="stage-body grid-2">
-        <div class="sub-box">
-          <h4><span>tok_emb.weight (${w.tok_emb_weight.length} × ${EMB_DIM})</span><span class="badge">${tokenEmbParams} params</span></h4>
-          <div class="table-wrap"><table class="mat-table">
-            <thead><tr><th>词表项</th>${Array.from({length: EMB_DIM}, (_, i) => `<th>d${i}</th>`).join("")}</tr></thead>
-            <tbody>${tokRows}</tbody>
-          </table></div>
-        </div>
-        <div class="sub-box">
-          <h4><span>pos_emb.weight (${w.pos_emb_weight.length} × ${EMB_DIM})</span><span class="badge">${positionEmbParams} params</span></h4>
-          <div class="table-wrap"><table class="mat-table">
-            <thead><tr><th>位置 Pos</th>${Array.from({length: EMB_DIM}, (_, i) => `<th>d${i}</th>`).join("")}</tr></thead>
-            <tbody>${posRows}</tbody>
-          </table></div>
-        </div>
-      </div>
-    </div>
-
-    ${blockCards}
-
-    <div class="stage-card">
-      <div class="stage-header" onclick="toggleStage(this)">
-        <div class="stage-title"><span>📦 权重组 3：输出投影头 out_head.weight (${w.out_head_weight.length}×${EMB_DIM})</span></div>
-      </div>
-      <div class="stage-body">
-        <div class="sub-box" style="max-width:600px;">
-          <h4><span>out_head.weight (${w.out_head_weight.length} × ${EMB_DIM}, bias=False)</span><span class="badge">${outEmbParams} params</span></h4>
-          <div class="table-wrap"><table class="mat-table">
-            <thead><tr><th>预测目标 Token</th>${dimHeaders}</tr></thead>
-            <tbody>${ohRows}</tbody>
-          </table></div>
-        </div>
-      </div>
-    </div>
-  `;
+  const probe = TRACE.comparisons?.same_token_diff_pos;
+  if (!probe?.available) return content+weightGroup("同词异位实验",esc(probe?.reason || "缺少独立样本"));
+  const {pos_a:i,pos_b:j,trace} = probe;
+  const e = trace.embeddings;
+  const values = [["词嵌入",e.tok_embeds],["位置嵌入",e.pos_embeds],["融合输入",e.x_emb]];
+  trace.blocks.forEach((block,n)=>{
+    block.att.heads.forEach((h,k)=>values.push([`Block ${n} · Head ${k} 权重`,h.attn_weights]));
+    values.push([`Block ${n} 输出`,block.res2.out]);
+  });
+  values.push(["Logits",trace.output_stage.logits_all]);
+  const probeRows = values.map(([label,v])=>row([label,vec(v[i]),vec(v[j])]));
+  const prediction = p => `ID ${p.id} · ${esc(p.token)}`;
+  probeRows.push(row(["Argmax",prediction(probe.prediction_a),prediction(probe.prediction_b)],"winner"));
+  return content + weightGroup("独立实验 · 同一词元在不同位置",
+    `<p>固定输入 ${esc(probe.input_text)}　[${probe.input_ids.join(", ")}]。比较两处 ${esc(probe.token_str)} 的位置向量与可见前缀。</p>` +
+    table(["计算阶段","t"+i,"t"+j],probeRows) +
+    `<p>词嵌入${probe.token_embeddings_equal ? "相同" : "不同"}，位置嵌入${probe.position_embeddings_equal ? "相同" : "不同"}，Logits ${probe.logits_equal ? "相同" : "不同"}，两处选出的词元${probe.prediction_a.id===probe.prediction_b.id ? "相同" : "不同"}。</p>`);
 }
 
-function switchTab(tabId) {
-  const btns = document.querySelectorAll("#main-tabs .tab-btn");
-  btns.forEach(b => b.classList.remove("active"));
-  const stepMatch = /^step([0-9]+)$/.exec(tabId);
-  const stepIndex = stepMatch ? Number(stepMatch[1]) : -1;
-  const buttonIndex = stepIndex >= 0 ? stepIndex : (tabId === "compare" ? TRACE.steps.length : TRACE.steps.length + 1);
-  if (btns[buttonIndex]) btns[buttonIndex].classList.add("active");
-
-  const container = document.getElementById("view-container");
-  if (stepIndex >= 0 && stepIndex < TRACE.steps.length) container.innerHTML = renderStepView(stepIndex);
-  else if (tabId === "compare") container.innerHTML = renderCompareView();
-  else if (tabId === "weights") container.innerHTML = renderWeightsView();
+function stepIndex() {
+  return TRACE.steps.indexOf(step);
 }
 
-// 绑定悬浮验算提示框
-document.addEventListener("mouseover", e => {
-  const td = e.target.closest("td[data-tip]");
-  const tipEl = document.getElementById("tooltip");
-  if (td) {
-    tipEl.textContent = td.getAttribute("data-tip").replace(/\\n/g, "\n");
-    tipEl.style.display = "block";
-  } else {
-    tipEl.style.display = "none";
+function button(action,value,label,selected) {
+  return `<button data-${action}="${value}" aria-pressed="${selected}">${label}</button>`;
+}
+
+function renderControls() {
+  const tabs = TRACE.steps.map((s,i)=>button("step",i,`Step ${s.step_num} · T=${s.seq_len}`,view==="step" && s===step)).join("") +
+    button("view","compare","跨步与同词实验",view==="compare") +
+    button("view","weights","全部权重",view==="weights");
+  const tracing = step && view==="step";
+  const mode = tracing && prefixLength()
+    ? button("mode","delta","增量观察",!full)+button("mode","full","完整推理",full) : "";
+  const actions = tracing ? '<button data-expand="yes">展开全部数据</button><button data-expand="no">收起明细</button><button data-expand="stages">折叠模块</button>' : "";
+  controls.innerHTML = `<div class="split"><div class="tabs">${tabs}</div>
+    <div class="tools">${mode}${actions}${button("precision","toggle",precise ? "原始精度" : "三位小数",precise)}
+    <button data-print="yes">打印 A4</button></div></div>`;
+  if (tracing) {
+    const chips = names().map((name,t) => `<button data-token="${t}" class="${prefixLength() && t>=prefixLength() ? "is-new" : ""}" aria-pressed="${t===token}">${name}</button>`);
+    const routes = [["embedding","嵌入"],["norm1","LN1"],["attention","注意力"],["res1","残差①"],
+      ["norm2","LN2"],["ffn","FFN"],["res2","残差②"],["final","最终 LN"],["logits","词表"],["decision","解码"]];
+    const links = routes.filter(([id])=>document.getElementById(id)).map(([id,label])=>`<a href="#${id}">${label}</a>`);
+    controls.insertAdjacentHTML("beforeend",`<div class="split"><div class="chips">追踪 ${chips.join("")}</div><div class="route">${links.join("")}</div></div>`);
   }
-});
-document.addEventListener("mousemove", e => {
-  const tipEl = document.getElementById("tooltip");
-  if (tipEl.style.display === "block") {
-    tipEl.style.left = Math.min(window.innerWidth - 490, e.clientX + 16) + "px";
-    tipEl.style.top = Math.min(window.innerHeight - 160, e.clientY + 16) + "px";
+  document.getElementById("overview").href = step ? architecture("embedding") : "diagrams/gpt2toy-architecture.html";
+}
+
+function toggleData(expand) {
+  main.querySelectorAll("details").forEach(detail => {
+    detail.open = detail.classList.contains("stage") || (expand && !detail.classList.contains("source"));
+  });
+}
+
+function render(preserve=false) {
+  const open = preserve ? [...main.querySelectorAll("details")].map(d=>d.open) : [];
+  main.classList.toggle("precise",precise);
+  main.innerHTML = view==="weights" ? renderWeightsView() : view==="compare" ? renderCompareView() : renderStepView();
+  if (preserve) {
+    main.querySelectorAll("details").forEach((d,i)=>{ if (i<open.length) d.open=open[i]; });
+  } else if (view==="step" && full) {
+    main.querySelectorAll(".sequence, .sequence-table, .all-matrices").forEach(item => {
+      item.closest("details").open=true;
+    });
   }
+  renderControls();
+}
+
+function locate(id) {
+  const target = document.getElementById(id);
+  if (!target || !main.contains(target)) return;
+  main.querySelector(".located")?.classList.remove("located");
+  target.closest(".stage")?.setAttribute("open","");
+  target.classList.add("located");
+  target.scrollIntoView({block:"start"});
+}
+
+document.addEventListener("click",event=>{
+  const link = event.target.closest(".route a, .path a");
+  if (link) {
+    event.preventDefault();
+    locate(link.hash.slice(1));
+    return;
+  }
+  const el = event.target.closest("button");
+  if (!el) return;
+  const action = el.dataset;
+  if (action.print) {
+    window.print();
+    return;
+  }
+  if (action.expand) {
+    if (action.expand==="stages") {
+      main.querySelectorAll(".stage").forEach(d=>{d.open=false;});
+      return;
+    }
+    full = action.expand==="yes";
+    toggleData(full);
+    renderControls();
+    return;
+  }
+  if (action.token || action.precision) {
+    const anchor = [...main.querySelectorAll(".unit, .stage, .weight-group")].find(item=>item.getBoundingClientRect().bottom>controls.getBoundingClientRect().bottom);
+    const top = anchor?.getBoundingClientRect().top;
+    if (action.token) token = Number(action.token);
+    if (action.precision) precise = !precise;
+    render(true);
+    if (anchor?.id) window.scrollBy(0,document.getElementById(anchor.id).getBoundingClientRect().top-top);
+    return;
+  }
+  if (action.mode) {
+    full = action.mode==="full";
+    if (!full) token=step.seq_len-1;
+  } else if (action.step) {
+    const next = TRACE.steps[Number(action.step)];
+    if (step!==next) token=next.seq_len-1;
+    step=next;
+    view="step";
+    full=false;
+  } else if (action.view) {
+    view=action.view;
+  }
+  render();
+  window.scrollTo(0,0);
 });
 
-renderTabButtons();
-renderHeaderBadges();
-switchTab("step0");
+const tooltip = document.getElementById("tooltip");
+document.addEventListener("pointermove",event=>{
+  const cell = event.target.closest("[data-tip]");
+  tooltip.hidden = !cell;
+  if (!cell) return;
+  tooltip.textContent = cell.dataset.tip;
+  tooltip.style.left = Math.min(innerWidth-tooltip.offsetWidth-8,event.clientX+12)+"px";
+  tooltip.style.top = Math.min(innerHeight-tooltip.offsetHeight-8,event.clientY+12)+"px";
+});
+window.addEventListener("scroll",()=>{tooltip.hidden=true;},true);
+
+const printState = [];
+window.addEventListener("beforeprint",()=>{
+  main.querySelectorAll(".stage:not([open])").forEach(d=>{printState.push(d); d.open=true;});
+  if (precise) {
+    precise=false;
+    render(true);
+    precise=true;
+  }
+});
+window.addEventListener("afterprint",()=>{
+  if (precise) render(true);
+  for (const stage of printState.splice(0)) document.getElementById(stage.id).open=false;
+});
+
+document.getElementById("config").textContent = `Seed ${TRACE.seed}　·　随机初始化　·　${cfg.n_layers} 层　·　${cfg.n_heads} 头 × ${cfg.head_dim} 维　·　FFN ${cfg.emb_dim} → ${cfg.ffn_hidden_dim} → ${cfg.emb_dim}　·　${TRACE.param_stats.total_p} 个参数　·　词表 ${cfg.vocab_size}`;
+function updateOffset() {
+  const sticky = getComputedStyle(controls).position === "sticky";
+  document.documentElement.style.setProperty("--offset",(sticky ? controls.offsetHeight+12 : 8)+"px");
+}
+new ResizeObserver(updateOffset).observe(controls);
+compact.addEventListener("change",()=>render(true));
+render();
+updateOffset();
+locate(params.get("stage") || location.hash.slice(1));
 </script>
 </body>
 </html>
