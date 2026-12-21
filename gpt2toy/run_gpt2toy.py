@@ -83,14 +83,14 @@ def main(output_dir=None, *, config=None, vocab=None, start_context=START_CONTEX
     input_ids = torch.tensor(encoded, dtype=torch.long).unsqueeze(0)
 
     if detailed:
-        print("=" * 78)
+        print("-" * 78)
         print("                         [IN: 输入准备阶段]")
-        print("=" * 78)
+        print("-" * 78)
         print(f"  * 原始输入文本 (start_context) : \"{start_context}\"")
         print(f"  * Tokenizer 编码序列 (IDs)     : {encoded}")
         print("  * 逐词映射明细                 : " + ", ".join(f"'{tokenizer.int_to_str[i]}' -> {i}" for i in encoded))
         print(f"  * 封装为 Batch 张量            : {input_ids.tolist()} | 形状: {tuple(input_ids.shape)} (B=1, T={len(encoded)})")
-        print("=" * 78)
+        print("-" * 78)
 
     # 3. 自回归生成循环 (同时展示模块数据流与每步关键张量/注意力权重数值，并录制快照)
     steps_records = []
@@ -118,13 +118,13 @@ def main(output_dir=None, *, config=None, vocab=None, start_context=START_CONTEX
     decoded_text = tokenizer.decode(out.squeeze(0).tolist())
 
     # 5. 最终生成输出总结
-    print("\n" + "=" * 78)
+    print("\n" + "-" * 78)
     print("                         [OUT: 最终生成结果]")
-    print("=" * 78)
+    print("-" * 78)
     print(f"  * 最终输出 Token IDs 张量 : {out.tolist()}")
     print(f"  * 最终序列总长度          : {len(out[0])} Tokens")
     print(f"  * 最终反分词还原文本      : \"{decoded_text}\"")
-    print("=" * 78 + "\n")
+    print("-" * 78 + "\n")
 
     # 6. 汇总完整剖析数据包并执行双轨导出 (Markdown 深度报告 + 交互式 HTML 观战面板)
     trace_data = {
@@ -150,13 +150,13 @@ def main(output_dir=None, *, config=None, vocab=None, start_context=START_CONTEX
 
     from gpt2toy_exporter import export_dissection_bundle
     paths = export_dissection_bundle(trace_data, out_dir)
-    print("=" * 78)
+    print("-" * 78)
     print("               [多轨剖析文件已成功生成 (Multi-Track Export)]")
-    print("=" * 78)
+    print("-" * 78)
     print(f"  1. JSON 结构化全精度数据 : {paths['json']}")
     print(f"  2. Markdown 深度剖析报告 : {paths['md']}")
     print(f"  3. HTML 交互式观战面板   : {paths['html']}")
-    print("=" * 78 + "\n")
+    print("-" * 78 + "\n")
     return trace_data
 
 

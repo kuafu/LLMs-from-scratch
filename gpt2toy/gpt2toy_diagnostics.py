@@ -380,14 +380,15 @@ def _start_generation(tokenizer, step, max_new_tokens, generated_ids, context_id
             reusable_prefix_len = prev_len
 
     if verbose:
-        print("\n" + "=" * 78)
+        print("\n" + "-" * 78)
+        print("  ★")
         print(f"  [自回归生成步骤 (Step {step + 1}/{max_new_tokens})]  累计序列长度 = {current_seq_len}, 本步上下文 T = {context_ids.shape[1]}")
         print(f"  累计文本: \"{current_text}\" (Token IDs: {current_ids})")
         print(f"  本步实际输入: {tokenizer.decode(cond_ids)!r} (Token IDs: {cond_ids})")
         if context_start:
             print(f"  滑动窗口取累计序列的最后 {len(cond_ids)} 个 Token，窗口内位置从 t0 重新编号。")
         print(f"  下一词元取自末尾位置 t{len(cond_ids) - 1} {tokenizer.decode(cond_ids[-1:])!r} 的 Logits。")
-        print("=" * 78)
+        print("-" * 78)
 
     token_labels = [
         f"t{pos}[ID={tid}:'{tokenizer.int_to_str.get(tid, '<|unk|>')}']"
@@ -765,9 +766,9 @@ class TeachingTrace:
 
 def print_generation_summary(steps, *, start_context, max_new_tokens):
     """从实际预测记录打印两次前向之间的衔接。"""
-    print("=" * 78)
+    print("-" * 78)
     print("                         [生成概览]")
-    print("=" * 78)
+    print("-" * 78)
     print(f"  输入 {start_context!r}，固定生成 {max_new_tokens} 步。遇到 <|endoftext|> 仍继续。")
     for step in steps:
         prediction = step["prediction"]
@@ -777,7 +778,7 @@ def print_generation_summary(steps, *, start_context, max_new_tokens):
               f"t{t} {step['input_tokens'][t]!r} → ID={token_id} {prediction['next_token_str']!r}"
               f"（{prediction['probs_last'][token_id] * 100:.3f}%）")
     print("  每步重算整个窗口，未启用 KV Cache。数值显示三位小数，逐项手算可能有舍入差异。")
-    print("=" * 78)
+    print("-" * 78)
 
 
 def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, seed=None, verbosity="standard", verbose=True):
@@ -829,9 +830,9 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
     }
 
     if verbose:
-        print("\n" + "=" * 78)
+        print("\n" + "-" * 78)
         print("             GPT-2 Toy 模型配置与各模块参数量构成分析")
-        print("=" * 78)
+        print("-" * 78)
         print(f"  [超参数配置规格 (Hyperparameters)]:")
         print(f"   * 词表大小 (vocab_size)      : {cfg['vocab_size']} (微型演示词表)")
         print(f"   * 上下文长度 (context_length) : {cfg['context_length']} Tokens")
@@ -870,7 +871,7 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
         print(f"      - 词表线性输出头 (out_head.weight, 无偏置): {out_head_p:>4}  ({cfg['vocab_size']} × {d})")
         print("   " + "-" * 66)
         print(f"   [Summary] 模型全模块可学习总参数量         : {total_p:>4}  (float32 约 {total_p * 4} Bytes)")
-        print("=" * 78)
+        print("-" * 78)
 
     # 收集全量权重矩阵字典
     blocks_weights = []
@@ -911,11 +912,11 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
         return param_stats, weights_dict
 
     if print_weights:
-        print("\n" + "=" * 78)
+        print("\n" + "-" * 78)
         print("        GPT-2 Toy 全模块关键权重数据清单 (Initialized Weights)")
         seed_note = f"随机种子 torch.manual_seed({seed})" if seed is not None else "从当前模型读取权重"
         print(f"        ({seed_note}, PyTorch Linear 权重形状为 [out, in])")
-        print("=" * 78)
+        print("-" * 78)
 
         # 1. Embedding 权重
         print("\n  ┌── [权重组 1: 输入嵌入层权重 (tok_emb & pos_emb)]")
@@ -985,11 +986,11 @@ def collect_and_print_model_info(model, cfg, tokenizer, print_weights=True, *, s
         print(f"  │   └── out_head.weight (词表投影矩阵, 无偏置) | 形状: {tuple(model.out_head.weight.shape)}:")
         print_2d_tensor(model.out_head.weight, indent="  │         ", row_labels=vocab_labels)
         print("  └── [输出预测层权重打印完毕]")
-        print("=" * 78 + "\n")
+        print("-" * 78 + "\n")
     else:
         print(f"  [初始权重清单]: 共 {total_p} 个可学习参数已完整录制，详见 gpt2toy_dissection.md 附录 A 或 gpt2toy_trace.json")
         print("                  (如需在终端展开全部初始化权重，请使用 --verbosity debug)")
-        print("=" * 78 + "\n")
+        print("-" * 78 + "\n")
 
     return param_stats, weights_dict
 
@@ -1122,9 +1123,9 @@ def analyze_and_print_cross_step_insights(steps_records, same_token_example=None
             invariance["status"] = "verified" if passed else "different"
             invariance["reason"] = "所有已记录阶段均在容差内一致" if passed else "存在超过容差的实测差异"
 
-    print("\n" + "=" * 78)
+    print("\n" + "-" * 78)
     print("       [深度洞察 1: 同位置前缀的跨步因果不变性验证]")
-    print("=" * 78)
+    print("-" * 78)
     if invariance["status"] == "not_comparable":
         print(f"  [跳过]: {invariance['reason']}")
     else:
@@ -1148,9 +1149,9 @@ def analyze_and_print_cross_step_insights(steps_records, same_token_example=None
     same = same_token_example if same_token_example is not None else {
         "available": False, "reason": "未提供独立的固定重复词输入",
     }
-    print("\n" + "=" * 78)
+    print("\n" + "-" * 78)
     print("       [深度洞察 2: 固定重复词输入的同词异位对比]")
-    print("=" * 78)
+    print("-" * 78)
     if not same["available"]:
         print(f"  [跳过]: {same.get('reason', '重复词样本不可用')}")
     else:
@@ -1180,5 +1181,5 @@ def analyze_and_print_cross_step_insights(steps_records, same_token_example=None
         print(f"  [实测结论]: 位置嵌入{position_result}，最终 Logits {output_result}。")
         if show_details:
             print("  相同词嵌入会结合各自的位置向量和因果可见前缀；具体预测以上述实测值为准。")
-    print("=" * 78)
+    print("-" * 78)
     return {"invariance_checks": checks, "invariance": invariance, "same_token_diff_pos": same}
